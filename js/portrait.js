@@ -1,10 +1,11 @@
 import {paint} from './ciel.js';
 import * as T from '../lib/three.js';
-import {model, colors, fit} from './identite.js?v=4';
-import {vertex, humanoid, prop} from './matieres.js?v=4';
+import {model, colors, fit, armorSlots} from './identite.js?v=5';
+import {vertex, humanoid, prop, plate} from './matieres.js?v=5';
 
 const scaleSteps=[.91,1,1.095], widths=[.865,1,1.155];
 const haircuts=['','Nattes','Panache','Diademe','Astre','Chignon','Carre','Macarons','Crete','Tresse','Criniere'];
+const maleHair=['','Viking','Samourai','Prince','Astrologue','Noeud','Degrade','Ondule','Iroquois','Corsaire','Fauve'];
 const beards=['','Guidon','Bouc','Collier','Imperiale','Torsade','Fourche'];
 const heads={
   Mutant:[1.805,-.023,.98,1.685,.082,'b7c4ec',4],
@@ -22,7 +23,7 @@ function load(name){
   if(pending.has(name))return pending.get(name);
   const result=(async()=>{
     const path=new URL('../assets/'+name,import.meta.url);
-    path.search='?v=4';
+    path.search='?v=5';
     if(name.endsWith('.jpg')){
       const tex=await new T.TextureLoader().loadAsync(path.href);
       tex.colorSpace=T.SRGBColorSpace;
@@ -78,13 +79,13 @@ function sculpt(data,s,name){
       }
     }
   }
-  const helmet=s.armor===3;
-  const outfit=(helmet?33:s.style?17:0)|(s.armor>=2?6:0)|(s.beard&&name==='Bram'?8:0);
+  const {helmet,chest,hands,feet}=armorSlots(s);
+  const outfit=(helmet?33:s.style?17:0)|(chest?2:0)|(hands?4:0)|(feet?64:0)|(s.beard&&name==='Bram'?8:0);
   const count=data.uv.length/2;
   const neck=data.neck, ratio=(s.race===1?1.096:1.155)*(1+.159*signed(s.head));
   for(let i=0,j=0;i<p.length;i+=3,j++){
     const x=p[i],y=p[i+1],z=p[i+2];
-    if(j<count && !helmet && s.race===1 && s.style===7){
+    if(j<count && !helmet && s.race===1 && s.sex && s.style===7){
       const wing=smooth(.096,.167,Math.abs(x))*smooth(-.047,.022,y-heads[name][0]);
       p[i]+=Math.sign(x)*.087*wing;
       p[i+1]-=.036*wing;
@@ -148,6 +149,10 @@ async function buildHero(s){
   const id=name.toLowerCase();
   const [data,dress,texture]=await Promise.all([load(id+'.bin'),load('parures.bin'),load(id+'.jpg')]);
   const {g,ratio}=sculpt(data,s,name);
+  const equipment=armorSlots(s);
+  const {helmet,chest,hands,feet,shield}=equipment;
+  const dragon=[91,93,102].includes(chest);
+  const metalMap=chest?await load(dragon?'dragon.jpg':'bronze.jpg'):null;
   const [height,z,size,lip,front,baseHue,portrait]=heads[name];
   const mutant=s.race===1;
   const originHair=baseHue;
@@ -156,7 +161,7 @@ async function buildHero(s){
   const def=name==='Lys'?'a3324c':null;
   const cloth=s.tint?colors.tint[s.tint]:def;
   const coat=material(humanoid,{
-    peinture:texture,portrait,crown:height, palette:cloth?portrait:0,
+    peinture:texture,portrait,crown:height,serie:chest, palette:cloth?portrait:0,
     habit:col(cloth||'c43130'),cheveux:col(name==='Lys'?originHair:'000000'),
     mutant,dye_hair:!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:!!s.iris,
     motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(colors.iris[s.iris]),whiskers:col(whiskers)
@@ -166,8 +171,8 @@ async function buildHero(s){
   skull.position.copy(center).multiplyScalar(1-ratio);
   skull.scale.setScalar(ratio);
   root.add(skull);
-  if(s.style && s.armor!==3){
-    const hair=piece(dress,haircuts[s.style],1,tone,cloth||'47318d');
+  if(s.style && !helmet){
+    const hair=piece(dress,(s.sex?haircuts:maleHair)[s.style],1,tone,cloth||'47318d');
     hair.position.set(0,height,z);
     hair.scale.setScalar(size);
     skull.add(hair);
@@ -176,13 +181,25 @@ async function buildHero(s){
   const hand=['','Lame','Estoc','Cimeterre','Maillet','Braise','Givre'][s.weapon];
   const shoulder=signed(s.shoulders),waist=signed(s.waist);
   for(const [key,[x,y,z,t]] of data.sockets){
-    const heavy=s.armor>=2;
-    if(key!==hand && !(key==='Cristal'&&!heavy) && !(key==='Rondache'&&(s.armor===1||s.armor===3))
-        && !(heavy&&['Spalliere','Gantelet','Cuirasse'].includes(key)) && !(s.armor===3&&key==='Heaume'))continue;
-    const obj=piece(dress,key,0);
+    const visual={
+      Cristal:!chest&&'Cristal',
+      Rondache:shield&&'Pavois'+shield,
+      Spalliere:chest&&'Epaule'+chest,
+      Cuirasse:chest&&(dragon?'Wyrm':'Corselet'),
+      Gantelet:hands&&'Manchette'+hands,
+      Botte:feet&&'Soleret'+feet,
+      Heaume:helmet&&'Casque'+helmet
+    }[key]||(key===hand&&key);
+    if(!visual)continue;
+    const obj=piece(dress,visual,0);
+    if(key==='Cuirasse'){
+      vec(obj.geometry,'uv',convert(dress[visual+'uv'],65535),2);
+      obj.material.dispose();
+      obj.material=material(plate,{paint:metalMap,serie:chest});
+    }
     const transform=obj.matrix.fromArray([...x,0,...y,0,...z,0,...t,1]);
     transform.decompose(obj.position,obj.quaternion,obj.scale);
-    if(key==='Cuirasse')obj.scale.multiply(new T.Vector3(1+.113*waist+.071*shoulder,1,1+.16*waist));
+    if(key==='Cuirasse')obj.scale.multiply(new T.Vector3(1+.084*waist+.065*shoulder,1,1+.083*waist/1.106));
     if(key==='Spalliere'){
       obj.position.x*=1+.179*shoulder;
       obj.scale.multiplyScalar(1+.064*shoulder);
@@ -196,7 +213,7 @@ async function buildHero(s){
     beard.scale.set(1+.196*signed(s.jaw),1+.123*chin,1).multiplyScalar(name==='Bram'?1.22:1);
     skull.add(beard);
   }
-  if(name==='Aren'&&s.armor<2){
+  if(name==='Aren'&&!chest){
     const scarf=piece(dress,'Foulard',3,'ffffff',cloth||'d63823');
     scarf.scale.set(.747,.766,1.061);
     scarf.rotation.set(-.22,.19,0,'YXZ');

@@ -1,4 +1,36 @@
 // Ordre stable des options pour les liens et les fichiers partagés.
+export const mensStyles=['Naturel','Tresses du Nord','Samouraï','Couronne d’or','Astrologue','Nœud de garde','Dégradé','Boucles','Iroquoise','Corsaire','Crinière fauve'];
+// Les identifiants visuels servent au chargement des modèles. Aucun prix ni attribut de combat.
+export const zones=[
+  ['Tête',82,['Sans casque','Bronze','Or','Argent','Campagne','Bandeau','Dragon']],
+  ['Buste',88,['Voyage','Bronze','Or','Argent','Dragon','Combinaison','Arthur','Puissance']],
+  ['Mains',94,['Sans gants','Bronze','Or','Argent','Géant','Ninja']],
+  ['Pieds',99,['Voyage','Hermès','Geta','Esprit']],
+  ['Bouclier',75,['Aucun','Bronze','Or','Argent','Flamme','Glace','Dragon','Égide']]
+];
+const looks=[
+  [0,0,0,0,0],[0,0,0,0,75],[0,88,94,0,0],[82,88,94,0,75],
+  [83,89,95,0,76],[84,90,96,0,77],[87,91,97,0,80],[85,93,97,99,81],
+  [86,92,98,100,79],[83,89,97,100,78],[84,90,96,101,79],[0,102,0,0,81]
+];
+export const CUSTOM=looks.length;
+export function selections(s){
+  return s.armor===CUSTOM?s.pieces.slice():looks[s.armor].slice();
+}
+export function armorSlots(s){
+  const [helmet,chest,hands,feet,shield]=selections(s);
+  return chest===102?{helmet:102,chest,hands:102,feet:102,shield}:{helmet,chest,hands,feet,shield};
+}
+export function slotValue(i,index){
+  return !index?0:i===1&&index===7?102:zones[i][1]+index-1;
+}
+export function changeSlot(s,i,value){
+  const pieces=selections(s);
+  if(i!==4 && (value===102 || pieces[1]===102))pieces.fill(0,0,4);
+  pieces[i]=value;
+  const armor=looks.findIndex(row=>row.every((v,i)=>v===pieces[i]));
+  return armor<0?{armor:CUSTOM,pieces}:{armor,pieces:undefined};
+}
 export const labels = {
   weapon: 'Arme',
   armor: 'Protection',
@@ -28,7 +60,7 @@ export const labels = {
 };
 export const options = {
   weapon:['Aucune','Épée','Rapière','Sabre','Maillet','Braise','Givre'],
-  armor:['Aucune','Bouclier','Cuirasse','Panoplie'],
+  armor:['Aucune','Bouclier','Cuirasse','Bronze','Or','Argent','Dragon','Arthur','Ninja','Flamme','Givre','Puissance','Sur mesure'],
   race: ['Humain','Mutant','Monstre'],
   job: ['Libre','Gardien','Bretteur','Éclaireur','Arcaniste','Soigneur'],
   creature: ['Crabe','Taureau','Rat-garou','Revenant','Lézard','Squelette','Albatros','Gobelin'],
@@ -82,7 +114,7 @@ export function species(s) {
 export const keyList=Object.keys(neutral);
 const v2Keys=keyList.filter(k=>k!=='weapon'&&k!=='armor');
 const legacyKeys=v2Keys.filter(k=>k!=='sex');
-function validate(source,version=3){
+function validate(source,version=4){
   const legacy=version===1;
   if(!source || typeof source!=='object' || Array.isArray(source))throw Error('Fiche absente');
   const clean={};
@@ -101,17 +133,26 @@ function validate(source,version=3){
     if(clean.race===1 && !clean.sex && !clean.body)clean.body=3;
   }
   if(version<3)Object.assign(clean,{weapon:0,armor:0});
+  if(version===3&&clean.armor>3)throw Error('Tenue incompatible');
+  if(clean.armor===CUSTOM){
+    const a=source.pieces;
+    if(!Array.isArray(a)||a.length!==zones.length||
+       zones.some((z,i)=>!z[2].some((_,j)=>slotValue(i,j)===a[i]))||
+       (a[1]===102&&(a[0]||a[2]||a[3])))throw Error('Pièces incompatibles');
+    clean.pieces=a.slice();
+  }
   return fit(clean);
 }
 export function pack(s) {
   const hero=validate(s);
+  if(hero.armor>=4)return JSON.stringify({atelier:4,hero},null,2);
   if(hero.weapon||hero.armor)return JSON.stringify({atelier:3,hero},null,2);
   delete hero.weapon;delete hero.armor;
   return JSON.stringify({atelier:2,hero},null,2);
 }
 export function unpack(text){
   const data=JSON.parse(text);
-  if(![1,2,3].includes(data?.atelier))throw Error('Version incompatible');
+  if(![1,2,3,4].includes(data?.atelier))throw Error('Version incompatible');
   return validate(data.hero,data.atelier);
 }
 export function link(s) {
@@ -121,11 +162,13 @@ export function link(s) {
   return location.origin+location.pathname+'#v'+atelier+'.'+code;
 }
 export function fromHash(hash){
-  if(hash.length>1024||!/^#v[123]\.[a-zA-Z0-9_-]+$/.test(hash))throw Error('Lien incorrect');
+  if(hash.length>1024||!/^#v[1234]\.[a-zA-Z0-9_-]+$/.test(hash))throw Error('Lien incorrect');
   const bytes=Uint8Array.from(atob(hash.slice(4).replaceAll('_','/').replaceAll('-','+')),c=>c.charCodeAt(0));
   const vals=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
   const version=Number(hash[2]);
   const keys=version===1?legacyKeys:version===2?v2Keys:keyList;
+  const custom=version===4&&Array.isArray(vals)&&vals[keyList.indexOf("armor")]===CUSTOM;
+  if(custom&&vals.length===keys.length+1)return validate(Object.fromEntries([...keys,'pieces'].map((k,i)=>[k,vals[i]])),version);
   if(!Array.isArray(vals)||vals.length!==keys.length)throw Error('Fiche incomplète');
   return validate(Object.fromEntries(keys.map((k,i)=>[k,vals[i]])),version);
 }

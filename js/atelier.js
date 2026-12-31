@@ -1,6 +1,6 @@
-import {labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=4';
+import {mensStyles,armorSlots,selections,zones,slotValue,changeSlot,CUSTOM,labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=5';
 import {glyph} from './icones.js';
-import {createScene} from './portrait.js?v=4';
+import {createScene} from './portrait.js?v=5';
 
 const $=query=>document.querySelector(query);
 const storage='atelier.heros.1';
@@ -86,10 +86,11 @@ function tile(key,i,content,text=options[key][i]){
   return '<button data-choice="'+key+'" data-index="'+i+'" title="'+text+'" aria-label="'+text+'" '+chosen(current[key],i)+'>'+content+'</button>';
 }
 function cat(text){return '<div class="cap">'+text+'</div>'}
+const choices=k=>k==='style'&&!current.sex?mensStyles:options[k];
 function heading(k){
-  return '<div class="label"><span>'+labels[k]+'</span><b>'+options[k][current[k]]+'</b></div>';
+  return '<div class="label"><span>'+labels[k]+'</span><b>'+choices(k)[current[k]]+'</b></div>';
 }
-function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=4">'}
+function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=5">'}
 function row(key){
   return '<div class="choices">'+options[key].map((v,i)=>tile(key,i,v)).join('')+'</div>';
 }
@@ -108,10 +109,25 @@ function color(k){
   return '<div class="group">'+heading(k)+'<div class="swatches">'+colors[k].map((hex,i)=>tile(k,i,'<i style="--ink:#'+hex+'"></i>')).join('')+'</div></div>';
 }
 function tiles(k){
-  return '<div class="group">'+heading(k)+'<div class="tiles '+k+'">'+options[k].map((v,i)=>tile(k,i,iconImage((current.race===1?'Mutant_':'')+model(current)+'_'+k+i))).join('')+'</div></div>';
+  return '<div class="group">'+heading(k)+'<div class="tiles '+k+'">'+choices(k).map((v,i)=>tile(k,i,iconImage((current.race===1?'Mutant_':'')+model(current)+'_'+k+i),v)).join('')+'</div></div>';
 }
 function option(k){
   return '<div class="group">'+cat(labels[k])+row(k)+'</div>';
+}
+function protection(){
+  const parts=selections(current), whole=parts[1]===102;
+  const quick=options.armor.slice(0,4).map((v,i)=>tile('armor',i,v)).join('');
+  const sets=options.armor.map((v,i)=>'<option value="'+i+'" '+(i===current.armor?'selected ':'')+(i===CUSTOM?'disabled':'')+'>'+v+'</option>').join('');
+  const slots=zones.map(([title,,list],i)=>{
+    const locked=whole&&![1,4].includes(i);
+    const items=list.map((v,j)=>{
+      const value=slotValue(i,j);
+      return '<option value="'+value+'" '+(parts[i]===value?'selected':'')+'>'+v+'</option>';
+    }).join('');
+    return '<label>'+title+'<select data-slot="'+i+'" '+(locked?'disabled':'')+'>'+(locked?'<option>Puissance</option>':items)+'</select></label>';
+  }).join('');
+  return '<div class="group"><div class="choices">'+quick+'</div></div><div class="smith"><label class="kit">Panoplie<select id="equipmentSet">'+sets+'</select></label>'+slots+'</div>'+
+    (whole?'<div class="piece-note">Pour changer une pièce, retire Puissance dans Buste.</div>':'');
 }
 function delta(i){return i>4?'+'+(i-4):''+(i-4)}
 function sliders(keys){
@@ -147,7 +163,7 @@ function render(){
   else if(tab==='face')controls.innerHTML=sliders(morphs.slice(0,7))+color('iris')+option('mark');
   else if(tab==='body')controls.innerHTML=body();
   else if(tab==='style')controls.innerHTML=tiles('style')+color('hair')+(canWearBeard(current)?'<hr>'+tiles('beard')+color('whiskers'):'');
-  else controls.innerHTML='<div class="gear">'+option('weapon')+option('armor')+'</div><hr>'+color('skin')+color('tint')+color('glow');
+  else controls.innerHTML='<div class="gear">'+option('weapon')+protection()+'</div><hr>'+color('skin')+color('tint')+color('glow');
   if(focus)$(focus)?.focus({preventScroll:true});
   stage?.show(current);
 }
@@ -162,7 +178,11 @@ function changeTab(k){
 function alter(k,i){
   const change={[k]:i};
   if(['race','weapon','armor'].includes(k))framing(false);
-  if(k==='style'&&current.armor===3)change.armor=2;
+  if(k==='armor')change.pieces=undefined;
+  if(k==='style'&&armorSlots(current).helmet){
+    if(current.armor===3)Object.assign(change,{armor:2,pieces:undefined});
+    else Object.assign(change,changeSlot(current,0,0));
+  }
   if(k==='style'||k==='beard')framing(true);
   commit(change);
 }
@@ -210,7 +230,7 @@ function exportsMenu(){
   open('Exporter','<p>Garde une image de la vue actuelle ou une fiche à ouvrir dans cet atelier.</p><button class="tool gold" data-action="png" '+(ready?'':'disabled')+'>'+glyph('image')+'Portrait PNG</button><button class="tool outline" data-action="json">'+glyph('file')+'Fiche du héros · JSON</button>');
 }
 function help(){
-  open('L’atelier en bref','<p>Fais glisser le personnage pour le tourner. La molette ou la touche V change le cadrage. Les rubriques Corps, Visage, Styles et Tenue disposent aussi des raccourcis 3 à 6.</p><p>Les modifications sont enregistrées dans ce navigateur. Exporte une fiche JSON pour reprendre un personnage sur un autre appareil. Un lien partagé ouvre une copie indépendante.</p><p>Le sexe et le profil sont indépendants. Les quatre gabarits conservent ce choix. Dans Styles, chaque coupe remplace la précédente. Naturel remet les cheveux d’origine. Les hommes peuvent aussi changer de barbe.</p><p>Dans Tenue, la cuirasse et les gantelets remplacent le costume de voyage. La panoplie ajoute le bouclier et le casque. Retirer le casque rétablit la coupe choisie. Changer de coupe en panoplie retire le casque et le bouclier. Les armes et les protections sont des aperçus visuels. Les monstres ont leurs propres réglages de forme et de couleur.</p>');
+  open('L’atelier en bref','<p>Fais glisser le personnage pour le tourner. La molette ou la touche V change le cadrage. Les rubriques Corps, Visage, Styles et Tenue disposent aussi des raccourcis 3 à 6.</p><p>Les modifications sont enregistrées dans ce navigateur. Exporte une fiche JSON pour reprendre un personnage sur un autre appareil. Un lien partagé ouvre une copie indépendante.</p><p>Le sexe et le profil sont indépendants. Les quatre gabarits conservent ce choix. Dans Styles, chaque coupe remplace la précédente. Naturel remet les cheveux d’origine. Les hommes peuvent aussi changer de barbe.</p><p>Dans Tenue, la cuirasse et les gantelets remplacent le costume de voyage. Choisis une panoplie ou règle chaque pièce. Retirer le casque rétablit la coiffure. Changer de coupe écarte le casque ou la combinaison intégrale. Les armes et les protections sont des aperçus visuels. Les monstres ont leurs propres réglages de forme et de couleur.</p>');
 }
 $('#file').addEventListener('change',async e=>{
   const file=e.target.files?.[0];e.target.value='';
@@ -241,6 +261,15 @@ document.addEventListener('click',e=>{
   if(choice)alter(choice,Number(index));
   if(p!==undefined)commit(preset(Number(p)));
 });
+document.addEventListener('change',e=>{
+  const field=e.target;
+  if(field.id==='equipmentSet')alter('armor',Number(field.value));
+  else if(field.dataset.slot!==undefined){
+    framing(false);
+    commit(changeSlot(current,Number(field.dataset.slot),Number(field.value)));
+  }else return;
+  $(field.id?'#equipmentSet':'[data-slot="'+field.dataset.slot+'"]')?.focus({preventScroll:true});
+});
 document.addEventListener('input',e=>{
   const input=e.target,k=input.dataset.slider;
   if(!k&&input.id!=='name')return;
@@ -267,7 +296,7 @@ document.addEventListener('keydown',e=>{
     if(k==='z'||k==='y'){e.preventDefault();commands[k==='y'||e.shiftKey?'redo':'undo']()}
     return;
   }
-  if(e.altKey||e.target.matches('input'))return;
+  if(e.altKey||e.target.matches('input, select'))return;
   if(k==='v')framing(!portrait);
   if(k==='arrowleft'||k==='arrowright'){e.preventDefault();stage?.turn(k==='arrowleft'?-1:1)}
   const t=['body','face','style','colors'][Number(k)-3];
