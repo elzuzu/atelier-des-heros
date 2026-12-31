@@ -29,6 +29,7 @@ export const options = {
   job: ['Libre','Gardien','Bretteur','Éclaireur','Arcaniste','Soigneur'],
   creature: ['Crabe','Taureau','Rat-garou','Revenant','Lézard','Squelette','Albatros','Gobelin'],
   profile: ['Force','Agilité'],
+  sex: ['Homme','Femme'],
   body: ["Origine","Élancée","Athlétique","Massive"],
   scale: ["Petite","Moyenne","Grande"],
   build: ["Fine","Normale","Large"],
@@ -58,21 +59,28 @@ export const presets = [
 ];
 export const bodyKeys = ['body','scale','build','shoulders','waist','hips','head'];
 export const neutral={name:'Lys', race:0, profile:0, creature:0, tint:0,
-  "job":0,"body":0,"scale":1,"build":1,"skin":0,"hair":0,"style":0,"mark":0,"glow":0,"eyes":4,"space":4,"slant":4,"bridge":4,"nose":4,"jaw":4,"chin":4,"iris":0,"shoulders":4,"waist":4,"hips":4,"head":4,"beard":0,"whiskers":0
+  "job":0,"body":0,"scale":1,"build":1,"skin":0,"hair":0,"style":0,"mark":0,"glow":0,"eyes":4,"space":4,"slant":4,"bridge":4,"nose":4,"jaw":4,"chin":4,"iris":0,"shoulders":4,"waist":4,"hips":4,"head":4,"beard":0,"whiskers":0,"sex":0
 };
-export const first = {...neutral, race:1, profile:1, job:4, style:7, hair:5, skin:2, iris:1, tint:2, glow:1, mark:1};
+export const first = {...neutral, race:1, profile:1, sex:1, job:4, glow:1};
 export function model(s) {
   if(s.race===2) return 'creature'+s.creature;
-  return [s.profile?'Lys':s.race?'Bram':'Aren','Lys','Aren','Bram'][s.body];
+  return s.sex===1?'Lys':s.body===3?'Bram':'Aren';
+}
+export function canWearBeard(s){
+  return s.race!==2 && s.sex===0;
+}
+export function fit(s){
+  return !canWearBeard(s)&&(s.beard||s.whiskers)?{...s,beard:0,whiskers:0}:s;
 }
 export function species(s) {
   return s.race===2 ? options.creature[s.creature] : options.race[s.race]+(model(s)==='Lys'?'e':'');
 }
 export const keyList=Object.keys(neutral);
-function validate(source){
+const legacyKeys=keyList.filter(k=>k!=='sex');
+function validate(source,legacy=false){
   if(!source || typeof source!=='object' || Array.isArray(source))throw Error('Fiche absente');
   const clean={};
-  for(const key of keyList){
+  for(const key of legacy?legacyKeys:keyList){
     const v=source[key];
     if(key==='name'){
       if(typeof v!=='string'||v.length>20|| /[\p{C}<>]/u.test(v))throw Error('Nom incorrect');
@@ -81,25 +89,32 @@ function validate(source){
     }
     clean[key]=v;
   }
-  return clean;
+  if(legacy){
+    // La silhouette choisie en V1 déterminait le sexe, même après un changement de profil.
+    clean.sex=clean.body===0?clean.profile:Number(clean.body===1);
+    if(clean.race===1 && !clean.sex && !clean.body)clean.body=3;
+  }
+  return fit(clean);
 }
 export function pack(s) {
-  return JSON.stringify({atelier:1,hero:validate(s)},null,2);
+  return JSON.stringify({atelier:2,hero:validate(s)},null,2);
 }
 export function unpack(text){
   const data=JSON.parse(text);
-  if(data?.atelier!==1)throw Error('Version incompatible');
-  return validate(data.hero);
+  if(![1,2].includes(data?.atelier))throw Error('Version incompatible');
+  return validate(data.hero,data.atelier===1);
 }
 export function link(s) {
   const bytes=new TextEncoder().encode(JSON.stringify(Object.values(validate(s))));
   const code=btoa(String.fromCharCode(...bytes)).replaceAll('/','_').replaceAll('+','-').replace(/=+$/,'');
-  return location.origin+location.pathname+'#v1.'+code;
+  return location.origin+location.pathname+'#v2.'+code;
 }
 export function fromHash(hash){
-  if(hash.length>1024||!/^#v1\.[a-zA-Z0-9_-]+$/.test(hash))throw Error('Lien incorrect');
+  if(hash.length>1024||!/^#v[12]\.[a-zA-Z0-9_-]+$/.test(hash))throw Error('Lien incorrect');
   const bytes=Uint8Array.from(atob(hash.slice(4).replaceAll('_','/').replaceAll('-','+')),c=>c.charCodeAt(0));
   const vals=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  if(!Array.isArray(vals)||vals.length!==keyList.length)throw Error('Fiche incomplète');
-  return validate(Object.fromEntries(keyList.map((k,i)=>[k,vals[i]])));
+  const legacy=hash.startsWith('#v1.');
+  const keys=legacy?legacyKeys:keyList;
+  if(!Array.isArray(vals)||vals.length!==keys.length)throw Error('Fiche incomplète');
+  return validate(Object.fromEntries(keys.map((k,i)=>[k,vals[i]])),legacy);
 }

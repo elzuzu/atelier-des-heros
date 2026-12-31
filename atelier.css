@@ -50,6 +50,9 @@ input[type=text]{padding:0 13px;width:100%;min-width:0}
 .name input[type=text]{font-size:21px;letter-spacing:.3px;font-family:var(--serif);background:none;border:none;outline:none}
 .name .icon{flex:none;color:var(--gold);margin-right:4px}
 .races,.choices,.classes,.tiles,.creatures,nav{display:grid;gap:7px}
+.identity-picks{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 13px;margin-top:var(--space)}
+.identity-picks .cap{margin:0}
+.hair-only .tiles.style{grid-template-columns:repeat(4,minmax(0,1fr))}
 .races{grid-template-columns:repeat(3,1fr)}
 .races button,.tiles button,.classes button,.choices button,.creatures button{
   background:var(--tile);border:1px solid var(--line);border-radius:9px;position:relative;

@@ -30,7 +30,7 @@ const head=`
 const humanoid=head+`
   uniform sampler2D peinture;
   uniform int palette, portrait, motif;
-  uniform bool dye_hair,dye_skin,dye_iris,dye_beard;
+  uniform bool mutant,dye_hair,dye_skin,dye_iris,dye_beard;
   uniform vec3 locks, pigment, habit, cheveux, iris, whiskers;
   uniform float crown;
   void main() {
@@ -41,7 +41,10 @@ const humanoid=head+`
 	if(palette==1){
 		float scarf=smoothstep(.073,.22,c.r-c.g*3.);
 		float tunic=smoothstep(.29,.52,l)*(1.-smoothstep(1.37,1.48,height));
-		c=mix(c,habit*(l*1.47+.14),max(scarf,tunic*.895));
+		if(mutant){
+			tunic=smoothstep(.066,.169,l)*smoothstep(.50,.685,c.g/max(c.r,.001))*(1.-smoothstep(1.495,1.533,height));
+		}
+		c=mix(c,habit*(l*1.47+.14),max(scarf,tunic*(mutant?.998:.895)));
 	}
 	if(palette==2){
 		float violet=smoothstep(.003,.053,min(c.b-c.g,c.b-c.r*.471));
@@ -57,7 +60,6 @@ const humanoid=head+`
 		if(length(cheveux)>.01){c=mix(c,cheveux*(l*1.6+.122),grey*smoothstep(1.362,1.57,height));}
 	}
 	if(portrait>0){
-
 		float h=rest_pos.y-crown;
 		float u=abs(rest_pos.x);
 		float z=rest_pos.z;
@@ -92,6 +94,25 @@ const humanoid=head+`
 			hair=grey*smoothstep(-.288,-.228,h)*(1.-face);
 			gain=2.82;
 		}
+		if(mutant && portrait==1){
+			float neck=(1.-smoothstep(.073,.100,u))*smoothstep(-.253,-.224,h);
+			float arm=smoothstep(.16,.187,u)*smoothstep(1.07,1.12,height)*(1.-smoothstep(1.324,1.356,height));
+			float opening=(1.-smoothstep(.022,.058,u))*smoothstep(1.33,1.379,height);
+			float skin_hue=smoothstep(.31,.49,rgb.g)*smoothstep(.14,.204,rgb.r-rgb.g);
+			face=max(face,max(neck,opening)*skin_hue*eyes);
+			face=max(face,arm*smoothstep(.12,.192,rgb.r-rgb.g)*smoothstep(.089,.22,l));
+			if(h<-.15 && original.r>original.g*3.)face=0.;
+			float temples=smoothstep(.061,.077,u)*smoothstep(-.148,-.091,h)*(1.-face);
+			hair=max(hair,temples);
+		}
+		if(mutant && portrait==2){
+			// Les gants et le grenat du col suivent la palette de la mutante.
+			face=max(face,smoothstep(.283,.326,u)*(1.-smoothstep(.95,.982,height))*smoothstep(.139,.276,l));
+			float clasp=1.-smoothstep(.024,.034,length(vec2(rest_pos.x,(height-1.291)*.79)));
+			c=mix(c,vec3(.021,.56,.83)*(.24+3.*l),clasp*smoothstep(.06,.21,original.r-original.g)*smoothstep(.06,.10,z));
+			float blue=smoothstep(.003,.029,original.b-original.g)*(1.-smoothstep(.062,.102,u))*(1.-smoothstep(1.14,1.21,height));
+			c=mix(c,vec3(.047,.216,.351)*(.15+l*3.8),blue*.72);
+		}
 		float eye_line=portrait==1?-.052:(portrait==2?-.056:-.084);
 		vec2 eye_coord=vec2((u-.049)/.035,(h-eye_line)/.018);
 		float keep_eyes=smoothstep(.89,1.27,length(eye_coord));
@@ -102,6 +123,18 @@ const humanoid=head+`
 		}
 		if(dye_hair)c=mix(c,locks*(.067+l*gain),hair);
 		if(dye_skin)c=mix(c,pigment*(.132+1.5*l),face);
+		if(mutant){
+			vec3 moon=portrait==2?vec3(.65,.45,.95):vec3(.50,.40,.71);
+			vec3 base=dye_skin?mix(pigment,pigment*vec3(.64,.77,1.7)+vec3(.045,.019,.135),.69):moon;
+			vec3 skin=base*(.092+1.48*l);
+			float blush=1.-smoothstep(.38,1.,length(vec2((u-.052)/.044,(h-eye_line+.038)/.038)));
+			float lips=1.-smoothstep(.47,1.,length(vec2(u/.028,(h+(portrait==2?.116:.118))/.009)));
+			if(z>.058 && portrait!=3){
+				skin=mix(skin,vec3(.98,.27,.401)*(.21+1.36*l),.15*blush);
+				skin=mix(skin,vec3(.91,.16,.24)*(.06+1.63*l),lips*(portrait==2?.68:.18));
+			}
+			c=mix(c,skin,face);
+		}
 		if(portrait==3 && dye_beard && h<-.101 && z>.051 && u<.136){
 			c=mix(c,whiskers*(.089+l*2.14),hair);
 		}
@@ -114,7 +147,19 @@ const humanoid=head+`
 			float glint=1.-smoothstep(.07,.23,length(q-vec2(-.31,.28)));
 			vec3 tint=iris*(.38-.27*q.y+.18*l)*smoothstep(.25,.49,r)*(1.-.66*smoothstep(.68,1.,r));
 			tint=mix(tint,vec3(.96,.99,1.),glint);
+			if(mutant)tint+=iris*.45*smoothstep(.25,.58,r)*(1.-smoothstep(.73,1.,r));
 			c=mix(c,tint,mask);
+		}
+		if(mutant && z>.044 && z<(portrait==1?.113:.166)){
+			// Deux éclats fins sur les joues. Garder le signe choisi en dessous.
+			vec2 p=vec2(u-.059,h-eye_line+.027);
+			float x=clamp((p.x+.017)/.034,0.,1.);
+			float width=smoothstep(0.,.55,x)*(1.-smoothstep(.79,1.,x));
+			float cut=min(abs(p.y-p.x*.33),abs(p.y+.011-p.x*.46)+.001);
+			float ink=(1.-smoothstep(.0029*width,.0047*width+.00012,cut))*smoothstep(.0,.32,width);
+			c=mix(c,vec3(.045,.92,1.2),ink);
+			cheek.y-=.023;
+			cheek.x-=.012;
 		}
 		if(motif>0 && z>.052 && keep_eyes>.55){
 			vec2 p=vec2(u,h)-cheek;

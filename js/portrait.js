@@ -1,7 +1,7 @@
 import {paint} from './ciel.js';
 import * as T from '../lib/three.js';
-import {model, colors} from './identite.js';
-import {vertex, humanoid, prop} from './matieres.js';
+import {model, colors, fit} from './identite.js?v=2';
+import {vertex, humanoid, prop} from './matieres.js?v=2';
 
 const scaleSteps=[.91,1,1.095], widths=[.865,1,1.155];
 const haircuts=['','Nattes','Panache','Diademe','Astre','Chignon','Carre','Macarons','Crete','Tresse','Criniere'];
@@ -26,6 +26,7 @@ function load(name){
       tex.anisotropy=4;
       return tex;
     }
+    if(name==='parures.bin')path.search='?v=2';
     const r=await fetch(path);
     if(!r.ok)throw Error('Ressource indisponible');
     const bytes=await r.arrayBuffer();
@@ -57,11 +58,13 @@ function piece(src,part,category,strand='ffffff',cloth='ffffff',amount=0){
   return new T.Mesh(geo,material(prop,{category,meches:col(strand),etoffe:col(cloth),amount}));
 }
 
+const features={Aren:{jaw:.49,chin:.27,eyes:-.19,bridge:.2},Lys:{jaw:-.28,eyes:.23,slant:.16,bridge:-.18},Bram:{}};
 function sculpt(data,s,name){
   // Ces copies appartiennent à la prévisualisation. Deux héros ne partagent jamais leurs déformations.
   const p=convert(data.p,10000), n=convert(data.n,127);
   for(const key of data.channels){
-    const gain=signed(s[key]);
+    let gain=signed(s[key]);
+    gain+=(features[name][key]||0)*(1-Math.abs(gain));
     if(!gain)continue;
     const idx=data[key+'I'], dv=data[key+'V'], dn=data[key+'N'];
     for(let j=0;j<idx.length;j++){
@@ -75,6 +78,9 @@ function sculpt(data,s,name){
   const neck=data.neck, ratio=1.155*(1+.159*signed(s.head));
   for(let i=0,j=0;i<p.length;i+=3,j++){
     const x=p[i],y=p[i+1],z=p[i+2];
+    if(name==='Lys' && s.race===0 && Math.abs(x)>.135 && y>1.45 && y<1.505 && Math.abs(z)<.06){
+      p[i]=Math.sign(x)*(.135+(Math.abs(x)-.135)*.135);
+    }
     if(s.beard && name==='Bram' && y<1.657 && y>1.437 && z>.068 && Math.abs(x)<.143){
       const fade=smooth(1.437,1.513,y)*(1-smooth(1.611,1.657,y))*smooth(.068,.147,z)*(1-smooth(.082,.143,Math.abs(x)));
       p[i+2]-=.031*fade;
@@ -94,8 +100,9 @@ function sculpt(data,s,name){
 }
 
 async function buildHero(s){
+  s=fit(s);
   const name=model(s), root=new T.Group();
-  const scale=scaleSteps[s.scale],width=widths[s.build];
+  const scale=scaleSteps[s.scale],width=widths[s.build]*(s.race===2?1:[1,.93,1.065,s.sex?1.17:1][s.body]);
   root.scale.set(width*scale,scale,Math.sqrt(width)*scale);
   if(s.race===2){
     root.add(piece(await load(name+'.bin'),'',2,'ffffff',colors.tint[s.tint],s.tint?.782:0));
@@ -105,16 +112,17 @@ async function buildHero(s){
   const [data,dress,texture]=await Promise.all([load(id+'.bin'),load('parures.bin'),load(id+'.jpg')]);
   const {g,ratio}=sculpt(data,s,name);
   const [height,z,size,lip,front,baseHue,portrait]=heads[name];
-  const originHair=s.race&&name==='Lys'?'a3b3e9':baseHue;
+  const mutant=s.race===1;
+  const originHair=mutant?(name==='Lys'?'d9bff7':'b7c4ec'):baseHue;
   const tone=s.hair?colors.hair[s.hair]:originHair;
   const whiskers=s.whiskers?colors.hair[s.whiskers]:tone;
-  const def=s.race?(name==='Lys'?'7754b3':'277487'):(name==='Lys'?'a3324c':null);
+  const def=s.race?(name==='Lys'?'47377e':'2e507d'):(name==='Lys'?'a3324c':null);
   const cloth=s.tint?colors.tint[s.tint]:def;
   const coat=material(humanoid,{
     peinture:texture,portrait,crown:height, palette:cloth?portrait:0,
     habit:col(cloth||'c43130'),cheveux:col(name==='Lys'?originHair:'000000'),
-    dye_hair:!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:!!s.iris,
-    motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(colors.iris[s.iris]),whiskers:col(whiskers)
+    mutant,dye_hair:mutant||!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:mutant||!!s.iris,
+    motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(mutant&&!s.iris?'44e8ff':colors.iris[s.iris]),whiskers:col(whiskers)
   });
   root.add(new T.Mesh(g,coat));
   const skull=new T.Group(), center=new T.Vector3(...data.neck);
@@ -128,14 +136,14 @@ async function buildHero(s){
     skull.add(hair);
   }
   if(s.race){
-    const horn=piece(dress,s.style?'Aigrettes':'Cornes',0);
-    horn.position.set(0,height,z);
-    if(s.style)horn.scale.setScalar(size);
-    else{
-      if(name==='Lys')horn.scale.set(.803,.83,.86);
-      else horn.scale.set(.93,.965,.93);
-      horn.position.sub(new T.Vector3(0,1.648,-.003).multiply(horn.scale));
-    }
+    const horn=piece(dress,'Aigrettes',0);
+    const wide=[2,4,7,10].includes(s.style);
+    horn.position.set(0,height+(wide?.021:0),z-(wide?.07:0));
+    if(wide)horn.scale.set(1.12,1.25,1);
+    else if(s.style)horn.scale.set(.94,.99,1);
+    else horn.scale.set(.76,.84,.91);
+    if(name==='Lys')horn.scale.multiply(new T.Vector3(.94,1.045,1));
+    horn.scale.multiplyScalar(size);
     skull.add(horn);
   }
   if(s.beard){
@@ -187,12 +195,12 @@ export function createScene(canvas,background,notify){
     const ideal=(state.race===2?1.28:1.93);
     const face=actor.userData.face;
     const small=height<520;
-    const portrait=Math.max(small?.98:.88,.791/camera.aspect)*actor.scale.y*(1+signed(state.head)*.159);
+    const portrait=Math.max(small?.98:.88,(state.race===1?1.06:.791)/camera.aspect)*actor.scale.y*(1+signed(state.head)*.159);
     // Conserver la distance entre les trois tailles pour que leur différence reste visible.
     const standard=scaleSteps[state.scale];
     frame=showHead?portrait:Math.max(boxH/standard/(small?.548:.587),boxW/standard/camera.aspect*1.27,ideal/(small?.638:.677));
     if(zoomed && !showHead)frame=Math.max(boxH*1.15,boxW/camera.aspect*.97);
-    target=zoomed?(showHead?face-.031:limits.min.y+boxH*.63):limits.min.y+frame*.286;
+    target=zoomed?(showHead?face+(state.race===1?.027:-.031):limits.min.y+boxH*.63):limits.min.y+frame*.286;
     const d=frame/(2*Math.tan(camera.fov*Math.PI/360));
     camera.position.set(0,target+(zoomed?.024:.048)*d,d);
     camera.lookAt(0,target,0);

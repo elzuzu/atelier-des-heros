@@ -1,6 +1,6 @@
-import {labels,options,colors,jobs,presets,bodyKeys,morphs,model,neutral,first,species,pack,unpack,fromHash,link} from './identite.js';
+import {labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=2';
 import {glyph} from './icones.js';
-import {createScene} from './portrait.js';
+import {createScene} from './portrait.js?v=2';
 
 const $=query=>document.querySelector(query);
 const storage='atelier.heros.1';
@@ -69,7 +69,7 @@ function controlsHistory(){
   actions('redo').disabled=!redo.length;
 }
 function commit(changes,add=true){
-  const next={...current,...changes};
+  const next=fit({...current,...changes});
   if(add&&JSON.stringify(next)===JSON.stringify(current))return;
   if(add)remember(current);
   current=next;
@@ -89,16 +89,17 @@ function cat(text){return '<div class="cap">'+text+'</div>'}
 function heading(k){
   return '<div class="label"><span>'+labels[k]+'</span><b>'+options[k][current[k]]+'</b></div>';
 }
-function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png">'}
+function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=2">'}
 function row(key){
   return '<div class="choices">'+options[key].map((v,i)=>tile(key,i,v)).join('')+'</div>';
 }
 function identity(){
-  const ids=['humain','mutant','creature'+current.creature];
-  let html=cat('Race')+'<div class="races">'+options.race.map((v,i)=>tile('race',i,iconImage(ids[i])+'<span>'+v+'</span>')).join('')+'</div>';
+  const ending=current.sex?'e':'';
+  const ids=['humain'+ending,'mutant'+ending,'creature'+current.creature];
+  let html=cat('Race')+'<div class="races">'+options.race.map((v,i)=>tile('race',i,iconImage(ids[i])+'<span>'+v+(i<2?ending:'')+'</span>',v+(i<2?ending:''))).join('')+'</div>';
   if(current.race===2){
     html+=cat('Forme · '+options.creature[current.creature])+'<div class="creatures">'+options.creature.map((_,i)=>tile('creature',i,iconImage('creature'+i))).join('')+'</div>';
-  }else html+=cat('Profil')+row('profile');
+  }else html+='<div class="identity-picks">'+cat('Sexe')+row('sex')+cat('Profil')+row('profile')+'</div>';
   $('#ancestry').innerHTML=html;
   const sigils=['free','shield','sword','bow','star','heal'];
   $('#vocations').innerHTML=cat('Classe')+'<div class="classes">'+options.job.map((v,i)=>tile('job',i,'<i style="color:#'+jobs[i]+'">'+glyph(sigils[i])+'</i>'+v)).join('')+'</div>';
@@ -107,7 +108,7 @@ function color(k){
   return '<div class="group">'+heading(k)+'<div class="swatches">'+colors[k].map((hex,i)=>tile(k,i,'<i style="--ink:#'+hex+'"></i>')).join('')+'</div></div>';
 }
 function tiles(k){
-  return '<div class="group">'+heading(k)+'<div class="tiles '+k+'">'+options[k].map((v,i)=>tile(k,i,iconImage(model(current)+'_'+k+i))).join('')+'</div></div>';
+  return '<div class="group">'+heading(k)+'<div class="tiles '+k+'">'+options[k].map((v,i)=>tile(k,i,iconImage((current.race===1?'Mutant_':'')+model(current)+'_'+k+i))).join('')+'</div></div>';
 }
 function option(k){
   return '<div class="group">'+cat(labels[k])+row(k)+'</div>';
@@ -140,11 +141,12 @@ function render(){
   document.body.classList.toggle('id-open',tab==='person');
   $('#tabs').innerHTML=tabs.map(([k,label,icon])=>'<button data-tab="'+k+'" '+chosen(tab,k)+'>'+glyph(icon)+label+'</button>').join('');
   const controls=$('#controls');
+  controls.classList.toggle('hair-only',tab==='style'&&!canWearBeard(current));
   if(tab==='person')controls.innerHTML='';
   else if(monster)controls.innerHTML=option('scale')+option('build')+color('tint')+color('glow');
   else if(tab==='face')controls.innerHTML=sliders(morphs.slice(0,7))+color('iris')+option('mark');
   else if(tab==='body')controls.innerHTML=body();
-  else if(tab==='style')controls.innerHTML=tiles('style')+color('hair')+'<hr>'+tiles('beard')+color('whiskers');
+  else if(tab==='style')controls.innerHTML=tiles('style')+color('hair')+(canWearBeard(current)?'<hr>'+tiles('beard')+color('whiskers'):'');
   else controls.innerHTML=color('skin')+color('tint')+color('glow');
   if(focus)$(focus)?.focus({preventScroll:true});
   stage?.show(current);
@@ -159,7 +161,6 @@ function changeTab(k){
 }
 function alter(k,i){
   const change={[k]:i};
-  if(k==='profile')change.body=0;
   if(k==='race')framing(false);
   if(k==='style'||k==='beard')framing(true);
   commit(change);
@@ -167,12 +168,15 @@ function alter(k,i){
 function random(){
   const pick=n=>Math.floor(Math.random()*n);
   const changes={};
-  for(const k of current.race===2?['scale','build','tint','glow']:['scale','build','tint','glow','style','hair','beard','whiskers','skin','mark','iris','body']){
+  for(const k of current.race===2?['scale','build','tint','glow']:['scale','build','tint','glow','style','hair','skin','mark','iris','body']){
     changes[k]=pick(options[k].length);
   }
   if(current.race!==2){
     for(const k of morphs)changes[k]=1+pick(7);
-    if(pick(3)!==0)changes.beard=0;
+    if(canWearBeard(current)){
+      changes.beard=pick(3)===0?pick(options.beard.length):0;
+      changes.whiskers=pick(options.whiskers.length);
+    }
   }
   commit(changes);
 }
@@ -205,7 +209,7 @@ function exportsMenu(){
   open('Exporter','<p>Garde une image de la vue actuelle ou une fiche à ouvrir dans cet atelier.</p><button class="tool gold" data-action="png" '+(ready?'':'disabled')+'>'+glyph('image')+'Portrait PNG</button><button class="tool outline" data-action="json">'+glyph('file')+'Fiche du héros · JSON</button>');
 }
 function help(){
-  open('L’atelier en bref','<p>Fais glisser le personnage pour le tourner. La molette ou la touche V change le cadrage. Les rubriques Corps, Visage, Styles et Teintes disposent aussi des raccourcis 3 à 6.</p><p>Les modifications sont enregistrées dans ce navigateur. Exporte une fiche JSON pour reprendre un personnage sur un autre appareil. Un lien partagé ouvre une copie indépendante.</p><p>Les trois silhouettes ont des traits distincts. La silhouette massive conserve sa barbe de base. Les monstres ont leurs propres réglages de forme et de couleur.</p>');
+  open('L’atelier en bref','<p>Fais glisser le personnage pour le tourner. La molette ou la touche V change le cadrage. Les rubriques Corps, Visage, Styles et Teintes disposent aussi des raccourcis 3 à 6.</p><p>Les modifications sont enregistrées dans ce navigateur. Exporte une fiche JSON pour reprendre un personnage sur un autre appareil. Un lien partagé ouvre une copie indépendante.</p><p>Le sexe et le profil sont indépendants. Les quatre gabarits conservent ce choix. Les hommes ont accès aux barbes, la silhouette masculine massive possède une barbe de base. Les monstres ont leurs propres réglages de forme et de couleur.</p>');
 }
 $('#file').addEventListener('change',async e=>{
   const file=e.target.files?.[0];e.target.value='';
@@ -220,7 +224,7 @@ const names=['Aren','Lys','Nox','Ezra','Elya','Milo','Iris','Yuna','Kira','Sile'
 const commands={
   undo:()=>rollBack(undo,redo),redo:()=>rollBack(redo,undo), random,
   rename:()=>{const pool=names.filter(n=>n!==current.name);commit({name:pool[Math.floor(Math.random()*pool.length)]})},
-  reset:()=>{const {name,race,job,profile,creature}=current;commit({...neutral,name,race,job,profile,creature})},
+  reset:()=>{const {name,race,sex,job,profile,creature}=current;commit({...neutral,name,race,sex,job,profile,creature})},
   left:()=>stage?.turn(-1),right:()=>stage?.turn(1),full:()=>framing(false),close:()=>framing(true),
   help,share,copy,cancel:()=>$('#modal').close(),export:exportsMenu,import:()=>$('#file').click(),
   retry:()=>stage?.show(current),
