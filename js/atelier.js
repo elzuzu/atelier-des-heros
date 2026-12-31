@@ -1,6 +1,6 @@
-import {labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=2';
+import {labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=3';
 import {glyph} from './icones.js';
-import {createScene} from './portrait.js?v=2';
+import {createScene} from './portrait.js?v=3';
 
 const $=query=>document.querySelector(query);
 const storage='atelier.heros.1';
@@ -89,7 +89,7 @@ function cat(text){return '<div class="cap">'+text+'</div>'}
 function heading(k){
   return '<div class="label"><span>'+labels[k]+'</span><b>'+options[k][current[k]]+'</b></div>';
 }
-function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=2">'}
+function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=3">'}
 function row(key){
   return '<div class="choices">'+options[key].map((v,i)=>tile(key,i,v)).join('')+'</div>';
 }
@@ -135,7 +135,7 @@ function render(){
   $('#name').value=current.name;
   title();controlsHistory();identity();
   const monster=current.race===2;
-  const tabs=monster?[['body','Apparence','full']]:[['body','Corps','full'],['face','Visage','face'],['style','Styles','style'],['colors','Teintes','palette']];
+  const tabs=monster?[['body','Apparence','full']]:[['body','Corps','full'],['face','Visage','face'],['style','Styles','style'],['colors','Tenue','palette']];
   if(mobile.matches)tabs.unshift(['person','Identité','person']);
   if(!tabs.some(a=>a[0]===tab))tab=monster?'body':'style';
   document.body.classList.toggle('id-open',tab==='person');
@@ -147,7 +147,7 @@ function render(){
   else if(tab==='face')controls.innerHTML=sliders(morphs.slice(0,7))+color('iris')+option('mark');
   else if(tab==='body')controls.innerHTML=body();
   else if(tab==='style')controls.innerHTML=tiles('style')+color('hair')+(canWearBeard(current)?'<hr>'+tiles('beard')+color('whiskers'):'');
-  else controls.innerHTML=color('skin')+color('tint')+color('glow');
+  else controls.innerHTML='<div class="gear">'+option('weapon')+option('armor')+'</div><hr>'+color('skin')+color('tint')+color('glow');
   if(focus)$(focus)?.focus({preventScroll:true});
   stage?.show(current);
 }
@@ -161,7 +161,8 @@ function changeTab(k){
 }
 function alter(k,i){
   const change={[k]:i};
-  if(k==='race')framing(false);
+  if(['race','weapon','armor'].includes(k))framing(false);
+  if(k==='style'&&current.armor===3)change.armor=2;
   if(k==='style'||k==='beard')framing(true);
   commit(change);
 }
@@ -209,7 +210,7 @@ function exportsMenu(){
   open('Exporter','<p>Garde une image de la vue actuelle ou une fiche à ouvrir dans cet atelier.</p><button class="tool gold" data-action="png" '+(ready?'':'disabled')+'>'+glyph('image')+'Portrait PNG</button><button class="tool outline" data-action="json">'+glyph('file')+'Fiche du héros · JSON</button>');
 }
 function help(){
-  open('L’atelier en bref','<p>Fais glisser le personnage pour le tourner. La molette ou la touche V change le cadrage. Les rubriques Corps, Visage, Styles et Teintes disposent aussi des raccourcis 3 à 6.</p><p>Les modifications sont enregistrées dans ce navigateur. Exporte une fiche JSON pour reprendre un personnage sur un autre appareil. Un lien partagé ouvre une copie indépendante.</p><p>Le sexe et le profil sont indépendants. Les quatre gabarits conservent ce choix. Les hommes ont accès aux barbes, la silhouette masculine massive possède une barbe de base. Les monstres ont leurs propres réglages de forme et de couleur.</p>');
+  open('L’atelier en bref','<p>Fais glisser le personnage pour le tourner. La molette ou la touche V change le cadrage. Les rubriques Corps, Visage, Styles et Tenue disposent aussi des raccourcis 3 à 6.</p><p>Les modifications sont enregistrées dans ce navigateur. Exporte une fiche JSON pour reprendre un personnage sur un autre appareil. Un lien partagé ouvre une copie indépendante.</p><p>Le sexe et le profil sont indépendants. Les quatre gabarits conservent ce choix. Les hommes ont accès aux barbes, la silhouette humaine masculine massive possède une barbe de base. Dans Tenue, la panoplie inclut le casque, qui masque la coiffure. Choisir une nouvelle coiffure retire le casque et le bouclier. Les armes et les protections sont des aperçus visuels. Les monstres ont leurs propres réglages de forme et de couleur.</p>');
 }
 $('#file').addEventListener('change',async e=>{
   const file=e.target.files?.[0];e.target.value='';

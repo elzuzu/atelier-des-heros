@@ -1,12 +1,15 @@
 import {paint} from './ciel.js';
 import * as T from '../lib/three.js';
-import {model, colors, fit} from './identite.js?v=2';
-import {vertex, humanoid, prop} from './matieres.js?v=2';
+import {model, colors, fit} from './identite.js?v=3';
+import {vertex, humanoid, prop} from './matieres.js?v=3';
 
 const scaleSteps=[.91,1,1.095], widths=[.865,1,1.155];
 const haircuts=['','Nattes','Panache','Diademe','Astre','Chignon','Carre','Macarons','Crete','Tresse','Criniere'];
 const beards=['','Guidon','Bouc','Collier','Imperiale','Torsade','Fourche'];
-const heads={Aren:[1.715,-.012,.98,1.605,.087,'683e2c',1],Lys:[1.535,.021,.94,1.423,.138,'daa866',2],Bram:[1.785,-.004,1.03,1.633,.142,'a19a98',3]};
+const heads={
+  Mutant:[1.805,-.023,.98,1.685,.082,'b7c4ec',4],
+  Mutante:[1.647,.043,1.04,0,0,'d9bff7',5],
+  Aren:[1.715,-.012,.98,1.605,.087,'683e2c',1],Lys:[1.535,.021,.94,1.423,.138,'daa866',2],Bram:[1.785,-.004,1.03,1.633,.142,'a19a98',3]};
 const pending=new Map();
 const col=x=>new T.Color('#'+x);
 const smooth=(a,b,v)=>T.MathUtils.smoothstep(v,a,b);
@@ -19,6 +22,7 @@ function load(name){
   if(pending.has(name))return pending.get(name);
   const result=(async()=>{
     const path=new URL('../assets/'+name,import.meta.url);
+    path.search='?v=3';
     if(name.endsWith('.jpg')){
       const tex=await new T.TextureLoader().loadAsync(path.href);
       tex.colorSpace=T.SRGBColorSpace;
@@ -26,14 +30,13 @@ function load(name){
       tex.anisotropy=4;
       return tex;
     }
-    if(name==='parures.bin')path.search='?v=2';
     const r=await fetch(path);
     if(!r.ok)throw Error('Ressource indisponible');
     const bytes=await r.arrayBuffer();
     const start=4+new DataView(bytes).getUint32(0,true);
     const obj=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,start-4)));
     for(const [k,desc] of Object.entries(obj)){
-      if(k==='channels'||k==='neck')continue;
+      if(k==='channels'||k==='neck'||k==='sockets'||k==='parts')continue;
       const [offset,type,count]=desc;
       obj[k]=new types[type](bytes,start+offset,count);
     }
@@ -58,7 +61,7 @@ function piece(src,part,category,strand='ffffff',cloth='ffffff',amount=0){
   return new T.Mesh(geo,material(prop,{category,meches:col(strand),etoffe:col(cloth),amount}));
 }
 
-const features={Aren:{jaw:.49,chin:.27,eyes:-.19,bridge:.2},Lys:{jaw:-.28,eyes:.23,slant:.16,bridge:-.18},Bram:{}};
+const features={Mutant:{},Mutante:{},Aren:{jaw:.49,chin:.27,eyes:-.19,bridge:.2},Lys:{jaw:-.28,eyes:.23,slant:.16,bridge:-.18},Bram:{}};
 function sculpt(data,s,name){
   // Ces copies appartiennent à la prévisualisation. Deux héros ne partagent jamais leurs déformations.
   const p=convert(data.p,10000), n=convert(data.n,127);
@@ -75,9 +78,14 @@ function sculpt(data,s,name){
       }
     }
   }
-  const neck=data.neck, ratio=1.155*(1+.159*signed(s.head));
+  const neck=data.neck, ratio=(s.race===1?1.096:1.155)*(1+.159*signed(s.head));
   for(let i=0,j=0;i<p.length;i+=3,j++){
     const x=p[i],y=p[i+1],z=p[i+2];
+    if(s.race===1 && s.style===7){
+      const wing=smooth(.096,.167,Math.abs(x))*smooth(-.047,.022,y-heads[name][0]);
+      p[i]+=Math.sign(x)*.087*wing;
+      p[i+1]-=.036*wing;
+    }
     if(name==='Lys' && s.race===0 && Math.abs(x)>.135 && y>1.45 && y<1.505 && Math.abs(z)<.06){
       p[i]=Math.sign(x)*(.135+(Math.abs(x)-.135)*.135);
     }
@@ -101,11 +109,32 @@ function sculpt(data,s,name){
 
 async function buildHero(s){
   s=fit(s);
-  const name=model(s), root=new T.Group();
-  const scale=scaleSteps[s.scale],width=widths[s.build]*(s.race===2?1:[1,.93,1.065,s.sex?1.17:1][s.body]);
+  const name=s.race===1?(s.sex?"Mutante":"Mutant"):model(s), root=new T.Group();
+  const scale=scaleSteps[s.scale],width=widths[s.build]*(s.race===2?1:[1,.93,1.065,s.sex||s.race===1?1.17:1][s.body]);
   root.scale.set(width*scale,scale,Math.sqrt(width)*scale);
   if(s.race===2){
-    root.add(piece(await load(name+'.bin'),'',2,'ffffff',colors.tint[s.tint],s.tint?.782:0));
+    const src=await load(name+'.bin');
+    const joints={};
+    for(const [key,origin] of src.parts){
+      const joint=new T.Group();
+      joint.position.fromArray(origin);
+      const mesh=piece(src,key,2,'ffffff',colors.tint[s.tint],s.tint?.782:0);
+      mesh.position.copy(joint.position).negate();
+      joint.add(mesh);root.add(joint);joints[key]=joint;
+    }
+    root.userData.idle=t=>{
+      const wave=Math.sin(3.45*t);
+      if(joints.head)joints.head.rotation.set(.052*wave,.136*Math.sin(1.921*t),.018*wave);
+      if(joints.tail)joints.tail.rotation.y=.34*Math.sin(t*4.2);
+      for(const side of [-1,1]){
+        const arm=joints[side>0?'armR':'armL'];
+        if(!arm)continue;
+        if(s.creature===6)arm.rotation.z=side*(Math.sin(t*5.3)*.418-.083);
+        else if(s.creature===0)arm.rotation.z=side*.137*wave;
+        else arm.rotation.x=.102*wave;
+      }
+      root.position.y=s.creature===6?.062*Math.sin(4.24*t):.012*wave;
+    };
     return root;
   }
   const id=name.toLowerCase();
@@ -113,38 +142,44 @@ async function buildHero(s){
   const {g,ratio}=sculpt(data,s,name);
   const [height,z,size,lip,front,baseHue,portrait]=heads[name];
   const mutant=s.race===1;
-  const originHair=mutant?(name==='Lys'?'d9bff7':'b7c4ec'):baseHue;
+  const originHair=baseHue;
   const tone=s.hair?colors.hair[s.hair]:originHair;
   const whiskers=s.whiskers?colors.hair[s.whiskers]:tone;
-  const def=s.race?(name==='Lys'?'47377e':'2e507d'):(name==='Lys'?'a3324c':null);
+  const def=name==='Lys'?'a3324c':null;
   const cloth=s.tint?colors.tint[s.tint]:def;
   const coat=material(humanoid,{
     peinture:texture,portrait,crown:height, palette:cloth?portrait:0,
     habit:col(cloth||'c43130'),cheveux:col(name==='Lys'?originHair:'000000'),
-    mutant,dye_hair:mutant||!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:mutant||!!s.iris,
-    motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(mutant&&!s.iris?'44e8ff':colors.iris[s.iris]),whiskers:col(whiskers)
+    mutant,dye_hair:!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:!!s.iris,
+    motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(colors.iris[s.iris]),whiskers:col(whiskers)
   });
   root.add(new T.Mesh(g,coat));
   const skull=new T.Group(), center=new T.Vector3(...data.neck);
   skull.position.copy(center).multiplyScalar(1-ratio);
   skull.scale.setScalar(ratio);
   root.add(skull);
-  if(s.style){
+  if(s.style && s.armor!==3){
     const hair=piece(dress,haircuts[s.style],1,tone,cloth||'47318d');
     hair.position.set(0,height,z);
     hair.scale.setScalar(size);
     skull.add(hair);
   }
-  if(s.race){
-    const horn=piece(dress,'Aigrettes',0);
-    const wide=[2,4,7,10].includes(s.style);
-    horn.position.set(0,height+(wide?.021:0),z-(wide?.07:0));
-    if(wide)horn.scale.set(1.12,1.25,1);
-    else if(s.style)horn.scale.set(.94,.99,1);
-    else horn.scale.set(.76,.84,.91);
-    if(name==='Lys')horn.scale.multiply(new T.Vector3(.94,1.045,1));
-    horn.scale.multiplyScalar(size);
-    skull.add(horn);
+  // Matrices prélevées sur les os de la pose Godot. Les valeurs de jeu restent hors du site.
+  const hand=['','Lame','Estoc','Cimeterre','Maillet','Braise','Givre'][s.weapon];
+  const shoulder=signed(s.shoulders),waist=signed(s.waist);
+  for(const [key,[x,y,z,t]] of data.sockets){
+    const heavy=s.armor>=2;
+    if(key!==hand && !(key==='Cristal'&&!heavy) && !(key==='Rondache'&&(s.armor===1||s.armor===3))
+        && !(heavy&&['Spalliere','Gantelet','Cuirasse'].includes(key)) && !(s.armor===3&&key==='Heaume'))continue;
+    const obj=piece(dress,key,0);
+    const transform=obj.matrix.fromArray([...x,0,...y,0,...z,0,...t,1]);
+    transform.decompose(obj.position,obj.quaternion,obj.scale);
+    if(key==='Cuirasse')obj.scale.multiply(new T.Vector3(1+.113*waist+.071*shoulder,1,1+.16*waist));
+    if(key==='Spalliere'){
+      obj.position.x*=1+.179*shoulder;
+      obj.scale.multiplyScalar(1+.064*shoulder);
+    }
+    (key==='Heaume'?skull:root).add(obj);
   }
   if(s.beard){
     const beard=piece(dress,beards[s.beard],1,whiskers,cloth||'47318d');
@@ -199,8 +234,8 @@ export function createScene(canvas,background,notify){
     // Conserver la distance entre les trois tailles pour que leur différence reste visible.
     const standard=scaleSteps[state.scale];
     frame=showHead?portrait:Math.max(boxH/standard/(small?.548:.587),boxW/standard/camera.aspect*1.27,ideal/(small?.638:.677));
-    if(zoomed && !showHead)frame=Math.max(boxH*1.15,boxW/camera.aspect*.97);
-    target=zoomed?(showHead?face+(state.race===1?.027:-.031):limits.min.y+boxH*.63):limits.min.y+frame*.286;
+    if(zoomed && !showHead)frame=Math.max(boxH*1.245,boxW/camera.aspect*1.17);
+    target=zoomed?(showHead?face+(state.race===1?.027:-.031):limits.min.y+boxH*.548):limits.min.y+frame*.286;
     const d=frame/(2*Math.tan(camera.fov*Math.PI/360));
     camera.position.set(0,target+(zoomed?.024:.048)*d,d);
     camera.lookAt(0,target,0);
@@ -221,6 +256,7 @@ export function createScene(canvas,background,notify){
     if(!actor)return;
     pivot.rotation.y=yaw;
     pivot.position.y=reduce.matches?0:Math.sin(time*.0019)*.005;
+    if(actor.userData.idle)actor.userData.idle(reduce.matches?0:time*.001);
     renderer.render(scene,camera);
   }
   let prev=0, paused=false;

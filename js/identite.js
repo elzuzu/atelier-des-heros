@@ -1,5 +1,7 @@
 // Ordre stable des options pour les liens et les fichiers partagés.
 export const labels = {
+  weapon: 'Arme',
+  armor: 'Protection',
   "body": "Silhouette",
   "scale": "Taille",
   "build": "Carrure",
@@ -25,6 +27,8 @@ export const labels = {
   "whiskers": "Teinte de barbe"
 };
 export const options = {
+  weapon:['Aucune','Épée','Rapière','Sabre','Maillet','Braise','Givre'],
+  armor:['Aucune','Bouclier','Cuirasse','Panoplie'],
   race: ['Humain','Mutant','Monstre'],
   job: ['Libre','Gardien','Bretteur','Éclaireur','Arcaniste','Soigneur'],
   creature: ['Crabe','Taureau','Rat-garou','Revenant','Lézard','Squelette','Albatros','Gobelin'],
@@ -59,7 +63,7 @@ export const presets = [
 ];
 export const bodyKeys = ['body','scale','build','shoulders','waist','hips','head'];
 export const neutral={name:'Lys', race:0, profile:0, creature:0, tint:0,
-  "job":0,"body":0,"scale":1,"build":1,"skin":0,"hair":0,"style":0,"mark":0,"glow":0,"eyes":4,"space":4,"slant":4,"bridge":4,"nose":4,"jaw":4,"chin":4,"iris":0,"shoulders":4,"waist":4,"hips":4,"head":4,"beard":0,"whiskers":0,"sex":0
+  "job":0,"body":0,"scale":1,"build":1,"skin":0,"hair":0,"style":0,"mark":0,"glow":0,"eyes":4,"space":4,"slant":4,"bridge":4,"nose":4,"jaw":4,"chin":4,"iris":0,"shoulders":4,"waist":4,"hips":4,"head":4,"beard":0,"whiskers":0,"sex":0,"weapon":0,"armor":0
 };
 export const first = {...neutral, race:1, profile:1, sex:1, job:4, glow:1};
 export function model(s) {
@@ -76,11 +80,13 @@ export function species(s) {
   return s.race===2 ? options.creature[s.creature] : options.race[s.race]+(model(s)==='Lys'?'e':'');
 }
 export const keyList=Object.keys(neutral);
-const legacyKeys=keyList.filter(k=>k!=='sex');
-function validate(source,legacy=false){
+const v2Keys=keyList.filter(k=>k!=='weapon'&&k!=='armor');
+const legacyKeys=v2Keys.filter(k=>k!=='sex');
+function validate(source,version=3){
+  const legacy=version===1;
   if(!source || typeof source!=='object' || Array.isArray(source))throw Error('Fiche absente');
   const clean={};
-  for(const key of legacy?legacyKeys:keyList){
+  for(const key of legacy?legacyKeys:version===2?v2Keys:keyList){
     const v=source[key];
     if(key==='name'){
       if(typeof v!=='string'||v.length>20|| /[\p{C}<>]/u.test(v))throw Error('Nom incorrect');
@@ -94,27 +100,32 @@ function validate(source,legacy=false){
     clean.sex=clean.body===0?clean.profile:Number(clean.body===1);
     if(clean.race===1 && !clean.sex && !clean.body)clean.body=3;
   }
+  if(version<3)Object.assign(clean,{weapon:0,armor:0});
   return fit(clean);
 }
 export function pack(s) {
-  return JSON.stringify({atelier:2,hero:validate(s)},null,2);
+  const hero=validate(s);
+  if(hero.weapon||hero.armor)return JSON.stringify({atelier:3,hero},null,2);
+  delete hero.weapon;delete hero.armor;
+  return JSON.stringify({atelier:2,hero},null,2);
 }
 export function unpack(text){
   const data=JSON.parse(text);
-  if(![1,2].includes(data?.atelier))throw Error('Version incompatible');
-  return validate(data.hero,data.atelier===1);
+  if(![1,2,3].includes(data?.atelier))throw Error('Version incompatible');
+  return validate(data.hero,data.atelier);
 }
 export function link(s) {
-  const bytes=new TextEncoder().encode(JSON.stringify(Object.values(validate(s))));
+  const {hero,atelier}=JSON.parse(pack(s));
+  const bytes=new TextEncoder().encode(JSON.stringify(Object.values(hero)));
   const code=btoa(String.fromCharCode(...bytes)).replaceAll('/','_').replaceAll('+','-').replace(/=+$/,'');
-  return location.origin+location.pathname+'#v2.'+code;
+  return location.origin+location.pathname+'#v'+atelier+'.'+code;
 }
 export function fromHash(hash){
-  if(hash.length>1024||!/^#v[12]\.[a-zA-Z0-9_-]+$/.test(hash))throw Error('Lien incorrect');
+  if(hash.length>1024||!/^#v[123]\.[a-zA-Z0-9_-]+$/.test(hash))throw Error('Lien incorrect');
   const bytes=Uint8Array.from(atob(hash.slice(4).replaceAll('_','/').replaceAll('-','+')),c=>c.charCodeAt(0));
   const vals=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  const legacy=hash.startsWith('#v1.');
-  const keys=legacy?legacyKeys:keyList;
+  const version=Number(hash[2]);
+  const keys=version===1?legacyKeys:version===2?v2Keys:keyList;
   if(!Array.isArray(vals)||vals.length!==keys.length)throw Error('Fiche incomplète');
-  return validate(Object.fromEntries(keys.map((k,i)=>[k,vals[i]])),legacy);
+  return validate(Object.fromEntries(keys.map((k,i)=>[k,vals[i]])),version);
 }
