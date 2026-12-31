@@ -195,6 +195,14 @@ const humanoid=head+`
 		}
 	}
 
+	// Les surfaces de raccord portent des couleurs de sommet, sans coordonnées dans l'atlas Tripo.
+	if(portrait>0 && fabricUV.x>1.5){
+		c=rest_pos;
+		if(fabricUV.x>2.5 && fabricUV.x<3.5)c=locks*(.29+rest_pos.r);
+		if(fabricUV.x>3.5 && fabricUV.x<4.5 && dye_skin)c=pigment*(.53+dot(c,vec3(.269,.64,.091))*.82);
+		if(fabricUV.x>4.5 && palette!=0 && c.b>c.g)c=habit*(.53+rest_pos.g*2.8);
+		l=dot(c,vec3(.269,.64,.091));
+	}
     c*=.87+.16*smoothstep(.04,.47,l);
     `+light+'}';
 const prop=head+`

@@ -1,7 +1,7 @@
 import {paint} from './ciel.js';
 import * as T from '../lib/three.js';
-import {model, colors, fit} from './identite.js?v=3';
-import {vertex, humanoid, prop} from './matieres.js?v=3';
+import {model, colors, fit} from './identite.js?v=4';
+import {vertex, humanoid, prop} from './matieres.js?v=4';
 
 const scaleSteps=[.91,1,1.095], widths=[.865,1,1.155];
 const haircuts=['','Nattes','Panache','Diademe','Astre','Chignon','Carre','Macarons','Crete','Tresse','Criniere'];
@@ -22,7 +22,7 @@ function load(name){
   if(pending.has(name))return pending.get(name);
   const result=(async()=>{
     const path=new URL('../assets/'+name,import.meta.url);
-    path.search='?v=3';
+    path.search='?v=4';
     if(name.endsWith('.jpg')){
       const tex=await new T.TextureLoader().loadAsync(path.href);
       tex.colorSpace=T.SRGBColorSpace;
@@ -78,21 +78,19 @@ function sculpt(data,s,name){
       }
     }
   }
+  const helmet=s.armor===3;
+  const outfit=(helmet?33:s.style?17:0)|(s.armor>=2?6:0)|(s.beard&&name==='Bram'?8:0);
+  const count=data.uv.length/2;
   const neck=data.neck, ratio=(s.race===1?1.096:1.155)*(1+.159*signed(s.head));
   for(let i=0,j=0;i<p.length;i+=3,j++){
     const x=p[i],y=p[i+1],z=p[i+2];
-    if(s.race===1 && s.style===7){
+    if(j<count && !helmet && s.race===1 && s.style===7){
       const wing=smooth(.096,.167,Math.abs(x))*smooth(-.047,.022,y-heads[name][0]);
       p[i]+=Math.sign(x)*.087*wing;
       p[i+1]-=.036*wing;
     }
-    if(name==='Lys' && s.race===0 && Math.abs(x)>.135 && y>1.45 && y<1.505 && Math.abs(z)<.06){
+    if(j<count && name==='Lys' && s.race===0 && Math.abs(x)>.135 && y>1.45 && y<1.505 && Math.abs(z)<.06){
       p[i]=Math.sign(x)*(.135+(Math.abs(x)-.135)*.135);
-    }
-    if(s.beard && name==='Bram' && y<1.657 && y>1.437 && z>.068 && Math.abs(x)<.143){
-      const fade=smooth(1.437,1.513,y)*(1-smooth(1.611,1.657,y))*smooth(.068,.147,z)*(1-smooth(.082,.143,Math.abs(x)));
-      p[i+2]-=.031*fade;
-      p[i+1]+=.03*fade*(1-smooth(1.538,1.624,y));
     }
     const w=data.w[j]*(ratio-1)/255;
     if(w)for(let a=0;a<3;a++)p[i+a]+=(p[i+a]-neck[a])*w;
@@ -101,8 +99,18 @@ function sculpt(data,s,name){
   vec(g,'position',p);
   vec(g,'normal',n);
   vec(g,'ink',convert(data.rest,10000));
-  vec(g,'uv',convert(data.uv,65535),2);
-  g.setIndex(new T.BufferAttribute(data.tri,1));
+  const uv=new Float32Array(p.length/3*2);
+  uv.set(convert(data.uv,65535));
+  data.fabric.forEach((type,i)=>{uv[2*(i+count)]=type});
+  vec(g,'uv',uv,2);
+  const parts=data.parts.filter(([key,need,avoid])=>(outfit&need)===need && !(outfit&avoid));
+  const faces=new Uint16Array(parts.reduce((n,row)=>n+row[4],0));
+  let cursor=0;
+  for(const [key,need,avoid,start,size] of parts){
+    faces.set(data.tri.subarray(start,start+size),cursor);
+    cursor+=size;
+  }
+  g.setIndex(new T.BufferAttribute(faces,1));
   g.normalizeNormals();
   return {g,ratio};
 }
@@ -188,7 +196,7 @@ async function buildHero(s){
     beard.scale.set(1+.196*signed(s.jaw),1+.123*chin,1).multiplyScalar(name==='Bram'?1.22:1);
     skull.add(beard);
   }
-  if(name==='Aren'){
+  if(name==='Aren'&&s.armor<2){
     const scarf=piece(dress,'Foulard',3,'ffffff',cloth||'d63823');
     scarf.scale.set(.747,.766,1.061);
     scarf.rotation.set(-.22,.19,0,'YXZ');

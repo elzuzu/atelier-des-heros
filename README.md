@@ -7,8 +7,8 @@ Compose un personnage dans ton navigateur. Choisis son nom, sa race, son sexe et
 - **Identité** sépare Homme ou Femme du profil Force ou Agilité. Le mutant et la mutante possèdent chacun leur modèle 3D, leurs cornes de cristal et leurs marques turquoise.
 - **Corps** propose quatre gabarits et des réglages de proportions. Le sexe reste le même quand tu changes de gabarit ou tires une apparence au hasard.
 - **Visage** permet de modifier les yeux, le nez, la mâchoire, le menton et le signe du visage.
-- **Styles** propose onze coiffures et coiffes. Les personnages masculins peuvent aussi porter une barbe et choisir sa teinte. Le modèle humain masculin massif conserve sa barbe de base.
-- **Tenue** propose la peau, l’étoffe et l’aura, six armes et trois protections. La panoplie ajoute le casque et le bouclier à la cuirasse et aux gantelets. La coiffure revient quand tu retires le casque. Choisir une nouvelle coiffure sous la panoplie repasse à la cuirasse.
+- **Styles** propose onze coiffures et coiffes. Une coupe remplace les cheveux d’origine, y compris les queues et les rubans. **Naturel** remet la chevelure du modèle. Les personnages masculins peuvent aussi choisir leur barbe et sa teinte. Sur le gabarit humain massif, **Origine** rétablit la barbe du modèle.
+- **Tenue** propose la peau, l’étoffe et l’aura, six armes et trois protections. **Cuirasse** remplace la tenue de voyage et les manchettes par le pourpoint, la protection du torse et les gantelets. **Panoplie** ajoute le casque et le bouclier. **Aucune** et **Bouclier** rétablissent la tenue de voyage. La coiffure revient quand tu retires le casque. Choisir une nouvelle coiffure sous la panoplie repasse à la cuirasse.
 - **Monstre** propose huit compagnons animés. Ajuste leur taille, leur carrure, leur couleur et leur aura. Les mouvements de repos respectent la préférence de réduction des animations du navigateur.
 
 Fais glisser le personnage pour le tourner. Un double clic le remet de face. La molette ou **V** change le cadrage. Les touches **3 à 6** sélectionnent les quatre rubriques des humanoïdes.
