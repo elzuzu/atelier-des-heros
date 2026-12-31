@@ -1,7 +1,7 @@
 import {paint} from './ciel.js';
 import * as T from '../lib/three.js';
-import {model, colors, fit, armorSlots} from './identite.js?v=5';
-import {vertex, humanoid, prop, plate} from './matieres.js?v=5';
+import {model, colors, fit, armorSlots, pattern, textures} from './identite.js?v=6';
+import {vertex, humanoid, prop, plate} from './matieres.js?v=6';
 
 const scaleSteps=[.91,1,1.095], widths=[.865,1,1.155];
 const haircuts=['','Nattes','Panache','Diademe','Astre','Chignon','Carre','Macarons','Crete','Tresse','Criniere'];
@@ -23,7 +23,7 @@ function load(name){
   if(pending.has(name))return pending.get(name);
   const result=(async()=>{
     const path=new URL('../assets/'+name,import.meta.url);
-    path.search='?v=5';
+    path.search='?v=6';
     if(name.endsWith('.jpg')){
       const tex=await new T.TextureLoader().loadAsync(path.href);
       tex.colorSpace=T.SRGBColorSpace;
@@ -80,6 +80,13 @@ function sculpt(data,s,name){
     }
   }
   const {helmet,chest,hands,feet}=armorSlots(s);
+  if(chest)for(let j=0;j<data.openI.length;j++){
+    const r=3*data.openI[j];
+    for(let a=0;a<3;a++){
+      p[r+a]+=data.openV[3*j+a]/10000;
+      n[r+a]+=data.openN[3*j+a]/10000;
+    }
+  }
   const outfit=(helmet?33:s.style?17:0)|(chest?2:0)|(hands?4:0)|(feet?64:0)|(s.beard&&name==='Bram'?8:0);
   const count=data.uv.length/2;
   const neck=data.neck, ratio=(s.race===1?1.096:1.155)*(1+.159*signed(s.head));
@@ -151,8 +158,8 @@ async function buildHero(s){
   const {g,ratio}=sculpt(data,s,name);
   const equipment=armorSlots(s);
   const {helmet,chest,hands,feet,shield}=equipment;
-  const dragon=[91,93,102].includes(chest);
-  const metalMap=chest?await load(dragon?'dragon.jpg':'bronze.jpg'):null;
+  const {series,crest}=pattern(equipment);
+  const [metalMap,armor]=chest?await Promise.all([load(textures[series]+'.jpg'),load('plastron'+series+'.bin')]):[];
   const [height,z,size,lip,front,baseHue,portrait]=heads[name];
   const mutant=s.race===1;
   const originHair=baseHue;
@@ -161,7 +168,7 @@ async function buildHero(s){
   const def=name==='Lys'?'a3324c':null;
   const cloth=s.tint?colors.tint[s.tint]:def;
   const coat=material(humanoid,{
-    peinture:texture,portrait,crown:height,serie:chest, palette:cloth?portrait:0,
+    peinture:texture,portrait,crown:height,serie:series, palette:cloth?portrait:0,
     habit:col(cloth||'c43130'),cheveux:col(name==='Lys'?originHair:'000000'),
     mutant,dye_hair:!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:!!s.iris,
     motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(colors.iris[s.iris]),whiskers:col(whiskers)
@@ -180,28 +187,29 @@ async function buildHero(s){
   // Matrices prélevées sur les os de la pose Godot. Les valeurs de jeu restent hors du site.
   const hand=['','Lame','Estoc','Cimeterre','Maillet','Braise','Givre'][s.weapon];
   const shoulder=signed(s.shoulders),waist=signed(s.waist);
-  for(const [key,[x,y,z,t]] of data.sockets){
+  for(const [key,normal,open,shift] of data.sockets){
+    const [x,y,z,t]=chest&&open?open:normal;
     const visual={
       Cristal:!chest&&'Cristal',
       Rondache:shield&&'Pavois'+shield,
-      Spalliere:chest&&'Epaule'+chest,
-      Cuirasse:chest&&(dragon?'Wyrm':'Corselet'),
+      Spalliere:chest&&'Epaule'+series+(t[0]<0?'G':'D'),
+      Cuirasse:chest&&'Plastron'+series,
       Gantelet:hands&&'Manchette'+hands,
       Botte:feet&&'Soleret'+feet,
-      Heaume:helmet&&'Casque'+helmet
+      Heaume:helmet&&'Casque'+crest
     }[key]||(key===hand&&key);
     if(!visual)continue;
-    const obj=piece(dress,visual,0);
+    const obj=piece(key==='Cuirasse'?armor:dress,visual,0);
     if(key==='Cuirasse'){
-      vec(obj.geometry,'uv',convert(dress[visual+'uv'],65535),2);
+      vec(obj.geometry,'uv',convert(armor[visual+'uv'],65535),2);
       obj.material.dispose();
-      obj.material=material(plate,{paint:metalMap,serie:chest});
+      obj.material=material(plate,{paint:metalMap});
     }
     const transform=obj.matrix.fromArray([...x,0,...y,0,...z,0,...t,1]);
     transform.decompose(obj.position,obj.quaternion,obj.scale);
     if(key==='Cuirasse')obj.scale.multiply(new T.Vector3(1+.084*waist+.065*shoulder,1,1+.083*waist/1.106));
     if(key==='Spalliere'){
-      obj.position.x*=1+.179*shoulder;
+      obj.position.addScaledVector(new T.Vector3(...shift),shoulder);
       obj.scale.multiplyScalar(1+.064*shoulder);
     }
     (key==='Heaume'?skull:root).add(obj);

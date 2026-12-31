@@ -209,6 +209,8 @@ const humanoid=head+`
 		if(serie==91){cloth=vec3(.009,.088,.084);band=vec3(.019,.254,.212);}
 		if(serie==92){cloth=vec3(.043,.016,.071);band=vec3(.179,.095,.296);}
 		if(serie==93){cloth=vec3(.125,.022,.061);band=vec3(.048,.115,.368);}
+		if(serie==178){cloth=vec3(.139,.007,.006);band=vec3(.73,.091,.013);}
+		if(serie==179){cloth=vec3(.015,.137,.233);band=vec3(.233,.809,.979);}
 		if(serie==102){cloth=vec3(.065,.009,.047);band=vec3(.466,.051,.068);}
 		if(fabricUV.x>5.5 && fabricUV.x<6.5 && c.r>c.g*2.0 && c.g>.042)c=band*(.3+c.r);
 		if(fabricUV.x>6.5)c=(palette!=0 && (portrait!=2 || length(habit-vec3(.366,.032,.072))>.014) ? habit:cloth)*(.47+3.21*max(c.g,c.b));
@@ -237,22 +239,7 @@ const prop=head+`
     `+light+'}';
 const plate=head+`
   uniform sampler2D paint;
-  uniform int serie;
-  vec3 metal(vec3 c,int series) {
-	float lightness=dot(c,vec3(.3,.56,.14));
-	float gold=smoothstep(.01,.13,c.r-c.b)*smoothstep(.025,.33,c.g);
-	float blue=smoothstep(.005,.095,c.b-c.r);
-	float turquoise=smoothstep(.035,.25,min(c.b,c.g)-c.r);
-	float t=lightness*1.42+.009;
-	if(series==89)c=mix(mix(vec3(1.86,.82,.087),vec3(1.64,1.18,.36),gold),vec3(.76,.046,.176),blue)*t;
-	if(series==90)c=mix(mix(vec3(.82,1.12,1.39),vec3(1.08,1.23,1.38),gold),vec3(.09,.276,1.13),blue)*t;
-	if(series==92)c=mix(mix(vec3(.255,.135,.477),vec3(.664,.38,1.1),gold),vec3(.225,.058,.509),blue)*t;
-	if(series==93)c=mix(vec3(.086,.208,.719)*t*1.5,c*1.19,gold);
-	if(series==102)c=mix(vec3(1.28,.081,.17)*t,c*1.21,gold);
-	if(series==89||series==92)c=mix(c,vec3(.94,.038,.189)*t,turquoise);
-	return c;
-}
   void main(){
-    vec3 c=metal(texture2D(paint,fabricUV).rgb,serie)*1.12;
+    vec3 c=texture2D(paint,fabricUV).rgb*1.12;
     `+light+'}';
 export {vertex,humanoid,prop,plate};

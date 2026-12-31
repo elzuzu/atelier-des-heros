@@ -21,6 +21,13 @@ export function armorSlots(s){
   const [helmet,chest,hands,feet,shield]=selections(s);
   return chest===102?{helmet:102,chest,hands:102,feet:102,shield}:{helmet,chest,hands,feet,shield};
 }
+export const textures={"88":"bronze","89":"or","90":"argent","91":"dragon","92":"ninja","93":"arthur","102":"puissance","178":"flamme","179":"givre"};
+export function pattern({chest,helmet,shield}){
+  // Deux associations déclenchent un modèle supplémentaire sans changer la fiche.
+  const series=chest===89&&shield===78?178:chest===90&&shield===79?179:chest;
+  const crest=(series===178&&helmet===83)||(series===179&&helmet===84)?series:helmet;
+  return {series,crest};
+}
 export function slotValue(i,index){
   return !index?0:i===1&&index===7?102:zones[i][1]+index-1;
 }

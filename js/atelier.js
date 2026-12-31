@@ -1,6 +1,6 @@
-import {mensStyles,armorSlots,selections,zones,slotValue,changeSlot,CUSTOM,labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=5';
+import {mensStyles,armorSlots,selections,zones,slotValue,changeSlot,CUSTOM,labels,options,colors,jobs,presets,bodyKeys,morphs,model,canWearBeard,fit,neutral,first,species,pack,unpack,fromHash,link} from './identite.js?v=6';
 import {glyph} from './icones.js';
-import {createScene} from './portrait.js?v=5';
+import {createScene} from './portrait.js?v=6';
 
 const $=query=>document.querySelector(query);
 const storage='atelier.heros.1';
@@ -90,7 +90,7 @@ const choices=k=>k==='style'&&!current.sex?mensStyles:options[k];
 function heading(k){
   return '<div class="label"><span>'+labels[k]+'</span><b>'+choices(k)[current[k]]+'</b></div>';
 }
-function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=5">'}
+function iconImage(id){return '<img draggable="false" alt="" src="./assets/icones/'+id+'.png?v=6">'}
 function row(key){
   return '<div class="choices">'+options[key].map((v,i)=>tile(key,i,v)).join('')+'</div>';
 }
