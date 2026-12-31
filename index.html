@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#091b1d">
+  <meta name="description" content="Crée un héros en 3D, façonne son visage, choisis sa race et sa classe, puis partage son portrait. Atelier gratuit, sans compte.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Atelier des héros · Créateur 3D</title>
+  <link rel="icon" href="./assets/lune.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./atelier.css">
+  <link rel="modulepreload" href="./lib/three.js">
+  <script type="module" src="./js/atelier.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="./assets/lune.svg" width="42" height="42" alt=""><h1>Atelier des héros</h1></div>
+    <div class="tools">
+      <div class="history">
+        <button class="icon" data-action="undo" disabled aria-label="Annuler" title="Annuler (Ctrl + Z)" data-glyph="undo"></button>
+        <button class="icon" data-action="redo" disabled aria-label="Rétablir" title="Rétablir (Ctrl + Y)" data-glyph="redo"></button>
+      </div>
+      <button class="tool" data-action="import" aria-label="Importer" title="Importer une fiche" data-glyph="import"><span>Importer</span></button>
+      <button class="tool outline" data-action="export" aria-label="Exporter" title="Exporter le portrait ou la fiche" data-glyph="download"><span>Exporter</span></button>
+      <button class="tool gold" data-action="share" aria-label="Partager" title="Partager ce héros" data-glyph="share"><span>Partager</span></button>
+    </div>
+    <input id="file" type="file" accept="application/json,.json" hidden>
+  </header>
+
+  <main>
+    <aside class="panel identity" id="identity" aria-labelledby="identity-title">
+      <div class="heading"><h2 id="identity-title">Identité</h2><button class="icon" data-action="help" aria-label="Aide" title="Aide de l’atelier" data-glyph="help"></button></div>
+      <label class="cap" for="name">Nom du héros</label>
+      <div class="name"><input type="text" autocomplete="off" placeholder="Nom du héros" id="name" maxlength="20" spellcheck="false">
+        <button class="icon" data-action="rename" title="Trouver un nom" aria-label="Trouver un nom" data-glyph="feather"></button>
+      </div>
+      <div id="ancestry"></div>
+      <div id="vocations"></div>
+      <div class="quiet" id="saveState" aria-live="polite"></div>
+    </aside>
+
+    <section class="stage" aria-label="Portrait en trois dimensions">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <canvas id="model" tabindex="0" aria-label="Aperçu 3D. Glisse pour tourner ou utilise les flèches horizontales. La touche V change le cadrage."></canvas>
+      <div class="title"><h2 id="heroName"></h2><p id="heroType"></p></div>
+      <div class="viewTools">
+        <button class="round" aria-label="Tourner à gauche" title="Tourner à gauche" data-action="left" data-glyph="rotate"></button>
+        <div class="segment">
+          <button aria-pressed="true" data-action="full" data-glyph="full">En pied</button>
+          <button aria-pressed="false" data-action="close" data-glyph="face">Portrait</button>
+        </div>
+        <button class="round reverse" aria-label="Tourner à droite" title="Tourner à droite" data-action="right" data-glyph="rotate"></button>
+      </div>
+      <div class="loading" id="loading" role="status">Chargement du modèle…</div>
+      <noscript>Active JavaScript pour ouvrir le créateur 3D.</noscript>
+    </section>
+
+    <aside class="panel appearance" aria-labelledby="appearance-title">
+      <div class="heading"><h2 id="appearance-title">Apparence</h2>
+        <button data-action="reset" class="icon" aria-label="Réinitialiser l’apparence" title="Réinitialiser l’apparence" data-glyph="reset"></button>
+      </div>
+      <nav id="tabs" aria-label="Rubriques du créateur"></nav>
+      <div id="controls"></div>
+      <div class="bottom"><button class="tool outline random" data-action="random" data-glyph="dice">Apparence aléatoire</button></div>
+    </aside>
+  </main>
+  <dialog id="modal" aria-labelledby="modal-title">
+    <div class="heading"><h2 id="modal-title"></h2><button class="icon" data-action="cancel" title="Fermer" aria-label="Fermer" data-glyph="close"></button></div>
+    <div id="contents"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

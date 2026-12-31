@@ -1,0 +1,286 @@
+import {paint} from './ciel.js';
+import * as T from '../lib/three.js';
+import {model, colors} from './identite.js';
+import {vertex, humanoid, prop} from './matieres.js';
+
+const scaleSteps=[.91,1,1.095], widths=[.865,1,1.155];
+const haircuts=['','Nattes','Panache','Diademe','Astre','Chignon','Carre','Macarons','Crete','Tresse','Criniere'];
+const beards=['','Guidon','Bouc','Collier','Imperiale','Torsade','Fourche'];
+const heads={Aren:[1.715,-.012,.98,1.605,.087,'683e2c',1],Lys:[1.535,.021,.94,1.423,.138,'daa866',2],Bram:[1.785,-.004,1.03,1.633,.142,'a19a98',3]};
+const pending=new Map();
+const col=x=>new T.Color('#'+x);
+const smooth=(a,b,v)=>T.MathUtils.smoothstep(v,a,b);
+const convert=(a,k)=>Float32Array.from(a,v=>v/k);
+const vec=(g,key,array,size=3)=>g.setAttribute(key,new T.BufferAttribute(array,size));
+const types={b:Int8Array,B:Uint8Array,h:Int16Array,H:Uint16Array};
+const signed=x=>(x-4)*.25;
+
+function load(name){
+  if(pending.has(name))return pending.get(name);
+  const result=(async()=>{
+    const path=new URL('../assets/'+name,import.meta.url);
+    if(name.endsWith('.jpg')){
+      const tex=await new T.TextureLoader().loadAsync(path.href);
+      tex.colorSpace=T.SRGBColorSpace;
+      tex.flipY=false;
+      tex.anisotropy=4;
+      return tex;
+    }
+    const r=await fetch(path);
+    if(!r.ok)throw Error('Ressource indisponible');
+    const bytes=await r.arrayBuffer();
+    const start=4+new DataView(bytes).getUint32(0,true);
+    const obj=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,start-4)));
+    for(const [k,desc] of Object.entries(obj)){
+      if(k==='channels'||k==='neck')continue;
+      const [offset,type,count]=desc;
+      obj[k]=new types[type](bytes,start+offset,count);
+    }
+    return obj;
+  })();
+  pending.set(name,result);
+  result.catch(()=>pending.delete(name));
+  return result;
+}
+
+function material(fragmentShader,kv){
+  const uniforms={};
+  for(const [key,value] of Object.entries(kv))uniforms[key]={value};
+  return new T.ShaderMaterial({side:T.DoubleSide,vertexShader:vertex,fragmentShader,uniforms});
+}
+function piece(src,part,category,strand='ffffff',cloth='ffffff',amount=0){
+  const geo=new T.BufferGeometry();
+  vec(geo,'position',convert(src[part+'p'],10000));
+  vec(geo,'normal',convert(src[part+'n'],127));
+  vec(geo,'ink',convert(src[part+'color'],255));
+  geo.setIndex(new T.BufferAttribute(src[part+'tri'],1));
+  return new T.Mesh(geo,material(prop,{category,meches:col(strand),etoffe:col(cloth),amount}));
+}
+
+function sculpt(data,s,name){
+  // Ces copies appartiennent à la prévisualisation. Deux héros ne partagent jamais leurs déformations.
+  const p=convert(data.p,10000), n=convert(data.n,127);
+  for(const key of data.channels){
+    const gain=signed(s[key]);
+    if(!gain)continue;
+    const idx=data[key+'I'], dv=data[key+'V'], dn=data[key+'N'];
+    for(let j=0;j<idx.length;j++){
+      const row=3*idx[j];
+      for(let a=0;a<3;a++){
+        p[row+a]+=dv[3*j+a]*gain/100000;
+        n[row+a]+=dn[3*j+a]*gain/60;
+      }
+    }
+  }
+  const neck=data.neck, ratio=1.155*(1+.159*signed(s.head));
+  for(let i=0,j=0;i<p.length;i+=3,j++){
+    const x=p[i],y=p[i+1],z=p[i+2];
+    if(s.beard && name==='Bram' && y<1.657 && y>1.437 && z>.068 && Math.abs(x)<.143){
+      const fade=smooth(1.437,1.513,y)*(1-smooth(1.611,1.657,y))*smooth(.068,.147,z)*(1-smooth(.082,.143,Math.abs(x)));
+      p[i+2]-=.031*fade;
+      p[i+1]+=.03*fade*(1-smooth(1.538,1.624,y));
+    }
+    const w=data.w[j]*(ratio-1)/255;
+    if(w)for(let a=0;a<3;a++)p[i+a]+=(p[i+a]-neck[a])*w;
+  }
+  const g=new T.BufferGeometry();
+  vec(g,'position',p);
+  vec(g,'normal',n);
+  vec(g,'ink',convert(data.rest,10000));
+  vec(g,'uv',convert(data.uv,65535),2);
+  g.setIndex(new T.BufferAttribute(data.tri,1));
+  g.normalizeNormals();
+  return {g,ratio};
+}
+
+async function buildHero(s){
+  const name=model(s), root=new T.Group();
+  const scale=scaleSteps[s.scale],width=widths[s.build];
+  root.scale.set(width*scale,scale,Math.sqrt(width)*scale);
+  if(s.race===2){
+    root.add(piece(await load(name+'.bin'),'',2,'ffffff',colors.tint[s.tint],s.tint?.782:0));
+    return root;
+  }
+  const id=name.toLowerCase();
+  const [data,dress,texture]=await Promise.all([load(id+'.bin'),load('parures.bin'),load(id+'.jpg')]);
+  const {g,ratio}=sculpt(data,s,name);
+  const [height,z,size,lip,front,baseHue,portrait]=heads[name];
+  const originHair=s.race&&name==='Lys'?'a3b3e9':baseHue;
+  const tone=s.hair?colors.hair[s.hair]:originHair;
+  const whiskers=s.whiskers?colors.hair[s.whiskers]:tone;
+  const def=s.race?(name==='Lys'?'7754b3':'277487'):(name==='Lys'?'a3324c':null);
+  const cloth=s.tint?colors.tint[s.tint]:def;
+  const coat=material(humanoid,{
+    peinture:texture,portrait,crown:height, palette:cloth?portrait:0,
+    habit:col(cloth||'c43130'),cheveux:col(name==='Lys'?originHair:'000000'),
+    dye_hair:!!s.hair,dye_skin:!!s.skin,dye_beard:!!(s.whiskers||s.beard),dye_iris:!!s.iris,
+    motif:s.mark,locks:col(tone),pigment:col(colors.skin[s.skin]),iris:col(colors.iris[s.iris]),whiskers:col(whiskers)
+  });
+  root.add(new T.Mesh(g,coat));
+  const skull=new T.Group(), center=new T.Vector3(...data.neck);
+  skull.position.copy(center).multiplyScalar(1-ratio);
+  skull.scale.setScalar(ratio);
+  root.add(skull);
+  if(s.style){
+    const hair=piece(dress,haircuts[s.style],1,tone,cloth||'47318d');
+    hair.position.set(0,height,z);
+    hair.scale.setScalar(size);
+    skull.add(hair);
+  }
+  if(s.race){
+    const horn=piece(dress,s.style?'Aigrettes':'Cornes',0);
+    horn.position.set(0,height,z);
+    if(s.style)horn.scale.setScalar(size);
+    else{
+      if(name==='Lys')horn.scale.set(.803,.83,.86);
+      else horn.scale.set(.93,.965,.93);
+      horn.position.sub(new T.Vector3(0,1.648,-.003).multiply(horn.scale));
+    }
+    skull.add(horn);
+  }
+  if(s.beard){
+    const beard=piece(dress,beards[s.beard],1,whiskers,cloth||'47318d');
+    const chin=signed(s.chin);
+    beard.position.set(0,lip-.003*chin,front+.002*chin);
+    beard.scale.set(1+.196*signed(s.jaw),1+.123*chin,1).multiplyScalar(name==='Bram'?1.22:1);
+    skull.add(beard);
+  }
+  if(name==='Aren'){
+    const scarf=piece(dress,'Foulard',3,'ffffff',cloth||'d63823');
+    scarf.scale.set(.747,.766,1.061);
+    scarf.rotation.set(-.22,.19,0,'YXZ');
+    const knot=new T.Vector3(-.16,1,-.21).multiply(scarf.scale).applyQuaternion(scarf.quaternion);
+    scarf.position.set(-.086,1.431,-.126).sub(knot);
+    root.add(scarf);
+  }
+  root.userData.face=scale*(center.y+ratio*(height-.085-center.y));
+  return root;
+}
+
+function dispose(obj){
+  obj.traverse(n=>{
+    if(n.geometry)n.geometry.dispose();
+    if(n.material)n.material.dispose();
+  });
+}
+
+// Un seul contexte WebGL. Un chargement lent ne doit pas rétablir un ancien choix.
+export function createScene(canvas,background,notify){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:false});
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(25,1,.04,60);
+  const pivot=new T.Group();
+  scene.add(pivot);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let version=0, actor, state, width=1,height=1, zoomed=false, frame, target;
+  let yaw=.16, goal=.16, pigment, limits;
+  const bg=(layer,w,h,ratio)=>{
+    layer.width=Math.round(w*ratio);layer.height=Math.round(h*ratio);
+    const ctx=layer.getContext('2d');
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    paint(ctx,w,h,pigment,zoomed);
+  };
+  function frameActor(){
+    if(!actor)return;
+    const boxH=limits.max.y-limits.min.y;
+    const boxW=limits.max.x-limits.min.x;
+    const showHead=zoomed && state.race!==2;
+    const ideal=(state.race===2?1.28:1.93);
+    const face=actor.userData.face;
+    const small=height<520;
+    const portrait=Math.max(small?.98:.88,.791/camera.aspect)*actor.scale.y*(1+signed(state.head)*.159);
+    // Conserver la distance entre les trois tailles pour que leur différence reste visible.
+    const standard=scaleSteps[state.scale];
+    frame=showHead?portrait:Math.max(boxH/standard/(small?.548:.587),boxW/standard/camera.aspect*1.27,ideal/(small?.638:.677));
+    if(zoomed && !showHead)frame=Math.max(boxH*1.15,boxW/camera.aspect*.97);
+    target=zoomed?(showHead?face-.031:limits.min.y+boxH*.63):limits.min.y+frame*.286;
+    const d=frame/(2*Math.tan(camera.fov*Math.PI/360));
+    camera.position.set(0,target+(zoomed?.024:.048)*d,d);
+    camera.lookAt(0,target,0);
+    camera.updateProjectionMatrix();
+  }
+  function resize(){
+    width=Math.max(1,canvas.clientWidth);
+    height=Math.max(1,canvas.clientHeight);
+    const pixel=Math.min(2,devicePixelRatio||1);
+    renderer.setPixelRatio(pixel);
+    renderer.setSize(width,height,false);
+    camera.aspect=width/height;
+    frameActor();
+    bg(background,width,height,pixel);
+    draw(0);
+  }
+  function draw(time){
+    if(!actor)return;
+    pivot.rotation.y=yaw;
+    pivot.position.y=reduce.matches?0:Math.sin(time*.0019)*.005;
+    renderer.render(scene,camera);
+  }
+  let prev=0, paused=false;
+  function tick(time){
+    requestAnimationFrame(tick);
+    if(document.hidden||paused||!actor||time-prev<30)return;
+    const moving=Math.abs(goal-yaw)>.001;
+    if(!moving&&reduce.matches)return;
+    prev=time;
+    yaw=moving && !reduce.matches ? yaw+(goal-yaw)*.3 : goal;
+    draw(time);
+  }
+  const observer=new ResizeObserver(resize);
+  observer.observe(canvas);
+  resize();requestAnimationFrame(tick);
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;notify('lost')});
+  canvas.addEventListener('webglcontextrestored',()=>{paused=false;resize();notify('ready')});
+  let pointer;
+  canvas.addEventListener('pointerdown',e=>{
+    if(pointer || e.button!==0)return;
+    pointer={x:e.clientX,id:e.pointerId,angle:goal};
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(pointer?.id!==e.pointerId)return;
+    goal=yaw=pointer.angle+6.2*(e.clientX-pointer.x)/width;
+    draw(performance.now());
+  });
+  canvas.addEventListener('lostpointercapture',()=>{pointer=null});
+  return {
+    async show(s){
+      const token=++version;
+      notify('loading');
+      try {
+        const obj=await buildHero(s);
+        if(token!==version){dispose(obj);return}
+        if(actor){pivot.remove(actor);dispose(actor)}
+        actor=obj;state=s;
+        limits=new T.Box3().setFromObject(actor,true);
+        pivot.add(actor);
+        const aura=s.glow?colors.glow[s.glow]:null;
+        if(pigment!==aura){
+          pigment=aura;
+          bg(background,width,height,renderer.getPixelRatio());
+        }
+        frameActor();draw(performance.now());notify('ready');
+      }catch(e){
+        if(token===version){console.error(e);notify('failed')}
+      }
+    },
+    close(value){
+      zoomed=value;
+      frameActor();bg(background,width,height,renderer.getPixelRatio());draw(0);
+    },
+    turn(direction){goal=direction===0?0:goal+Math.PI*direction/4},
+    capture(){
+      const out=document.createElement('canvas');
+      const factor=Math.min(3,1800/Math.max(width,height));
+      bg(out,width,height,factor);
+      const ctx=out.getContext('2d');
+      try {
+        renderer.setPixelRatio(factor);
+        draw(0);
+        ctx.drawImage(canvas,0,0,width,height);
+      } finally {
+        renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));draw(0);
+      }
+      return new Promise((done,fail)=>out.toBlob(blob=>blob?done(blob):fail(Error()),'image/png'));
+    }
+  };
+}
